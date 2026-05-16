@@ -8,9 +8,9 @@
 
 /* Begin PBXBuildFile section */
 		3094AEA315D222AFA2CE4551 /* SessionStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 886A0F473D00C4918B63EACD /* SessionStorage.swift */; };
+		3ABBDFF6D1F02E1AAB4411AE /* ScrollPositionTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30BDD7C3119B4D702B746AE /* ScrollPositionTracker.swift */; };
 		46B30548A010FD8D5B030D9C /* OverlayPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 112DE2F6F96CBA6915CD599C /* OverlayPanel.swift */; };
 		4BD32B8CE7B31D7BBDD181C0 /* AIService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42178EA058ACA742931EC4B7 /* AIService.swift */; };
-		76516CD29A6D52CFF828EDC6 /* ScrollViewForceController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3483E30EE7737A77D76F7263 /* ScrollViewForceController.swift */; };
 		AC148D641E83BBCC1547EC5D /* MarkdownUI in Frameworks */ = {isa = PBXBuildFile; productRef = A9082C152A8E3535BA625826 /* MarkdownUI */; };
 		B901C0886E61D3561A2471E0 /* WindowDragHandle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 665E25C2ED09EB9E8BD55602 /* WindowDragHandle.swift */; };
 		BD19D98BE42D7D96170B6BE9 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B217E7E6EC713199B42762BB /* Assets.xcassets */; };
@@ -22,13 +22,13 @@
 
 /* Begin PBXFileReference section */
 		112DE2F6F96CBA6915CD599C /* OverlayPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverlayPanel.swift; sourceTree = "<group>"; };
-		3483E30EE7737A77D76F7263 /* ScrollViewForceController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScrollViewForceController.swift; sourceTree = "<group>"; };
 		42178EA058ACA742931EC4B7 /* AIService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIService.swift; sourceTree = "<group>"; };
 		665E25C2ED09EB9E8BD55602 /* WindowDragHandle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowDragHandle.swift; sourceTree = "<group>"; };
 		7D557FAC64E6033209DD7A6F /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		83702797526DA892FC0F407B /* HotKeyManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotKeyManager.swift; sourceTree = "<group>"; };
 		886A0F473D00C4918B63EACD /* SessionStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStorage.swift; sourceTree = "<group>"; };
 		B217E7E6EC713199B42762BB /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		D30BDD7C3119B4D702B746AE /* ScrollPositionTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScrollPositionTracker.swift; sourceTree = "<group>"; };
 		E05F21126707DEB18F136DDE /* Entry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Entry.swift; sourceTree = "<group>"; };
 		F011E1A647A1EAC9C2DDB70D /* askme.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = askme.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F3A3B649FCD9428A9E44C680 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
@@ -121,7 +121,7 @@
 			children = (
 				7D557FAC64E6033209DD7A6F /* ContentView.swift */,
 				112DE2F6F96CBA6915CD599C /* OverlayPanel.swift */,
-				3483E30EE7737A77D76F7263 /* ScrollViewForceController.swift */,
+				D30BDD7C3119B4D702B746AE /* ScrollPositionTracker.swift */,
 				665E25C2ED09EB9E8BD55602 /* WindowDragHandle.swift */,
 			);
 			path = Overlay;
@@ -209,7 +209,7 @@
 				E15861F0877AB6E0138C7D19 /* HotKeyManager.swift in Sources */,
 				C5874E723DDB08731F2BA2DA /* Models.swift in Sources */,
 				46B30548A010FD8D5B030D9C /* OverlayPanel.swift in Sources */,
-				76516CD29A6D52CFF828EDC6 /* ScrollViewForceController.swift in Sources */,
+				3ABBDFF6D1F02E1AAB4411AE /* ScrollPositionTracker.swift in Sources */,
 				3094AEA315D222AFA2CE4551 /* SessionStorage.swift in Sources */,
 				B901C0886E61D3561A2471E0 /* WindowDragHandle.swift in Sources */,
 			);

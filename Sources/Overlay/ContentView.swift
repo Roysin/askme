@@ -264,13 +264,16 @@ struct ContentView: View {
                     .id("scroll_bottom")
             }
             // New message sent — scroll to bottom
-            .onChange(of: messages.count) { _, _ in
+            .onChange(of: messages.count) { old, new in
+                fputs("[askme-scroll] onChange(count): \(old)→\(new) isAtBottom=\(isAtBottom)\n", stderr)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
                     proxy.scrollTo("scroll_bottom", anchor: .bottom)
+                    fputs("[askme-scroll] scrollTo('scroll_bottom') called\n", stderr)
                 }
             }
             // Streaming update — scroll only if user is at bottom
-            .onChange(of: messages.last?.content.count ?? 0) { _, _ in
+            .onChange(of: messages.last?.content.count ?? 0) { old, new in
+                fputs("[askme-scroll] onChange(content): \(old)→\(new) isAtBottom=\(isAtBottom)\n", stderr)
                 guard isAtBottom else { return }
                 DispatchQueue.main.async {
                     proxy.scrollTo("scroll_bottom", anchor: .bottom)

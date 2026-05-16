@@ -1,0 +1,452 @@
+		import SwiftUI
+import MarkdownUI
+
+// MARK: - Design Tokens
+
+private extension Color {
+    static let amber = Color(red: 1.0, green: 0.624, blue: 0.039)
+}
+
+// MARK: - Content View
+
+struct ContentView: View {
+    @State private var provider: Provider = .openclaw
+    @State private var input: String = ""
+    @State private var messages: [Message] = []
+    @State private var isLoading = false
+    @State private var hermesSessionID: String?
+    @State private var config: AIConfig
+    @State private var showConfig = false
+    @FocusState private var isInputFocused: Bool
+
+    var onPinChange: ((Bool) -> Void)?
+    var onResetPosition: (() -> Void)?
+
+    @State private var isPinned = false {
+        didSet { onPinChange?(isPinned) }
+    }
+
+    private let storage = SessionStorage()
+
+    init() {
+        let cfg = SessionStorage().loadConfig()
+        _config = State(initialValue: cfg)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            topBar
+            divider
+            messageList
+            divider
+            inputBar
+        }
+        .background(Color.clear)
+        .environment(\.colorScheme, .dark)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(Color.white.opacity(0.06), lineWidth: 1)
+        )
+        .onExitCommand { if !isPinned { closeAndSave() } }
+    }
+
+    private var divider: some View {
+        Color.white.opacity(0.06).frame(height: 1)
+    }
+
+    // MARK: - Top Bar
+
+    private var topBar: some View {
+        HStack(spacing: 4) {
+            // Provider pills
+            HStack(spacing: 0) {
+                ForEach(Provider.allCases) { p in
+                    Button(action: { provider = p }) {
+                        Text(p.displayName)
+                            .font(.system(size: 11, weight: provider == p ? .semibold : .regular))
+                            .foregroundStyle(provider == p ? .white : .secondary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(
+                                provider == p
+                                    ? Color.amber.opacity(0.85)
+                                    : Color.clear
+                            )
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(2)
+            .background(Color.white.opacity(0.05))
+            .clipShape(Capsule())
+
+            Spacer(minLength: 4)
+
+            // Pin
+            Button(action: { isPinned.toggle() }) {
+                Image(systemName: isPinned ? "pin.fill" : "pin")
+                    .font(.system(size: 11))
+                    .foregroundStyle(isPinned ? Color.amber : .secondary)
+                    .frame(width: 26, height: 22)
+                    .rotationEffect(.degrees(isPinned ? 0 : 45))
+                    .animation(.easeInOut(duration: 0.2), value: isPinned)
+            }
+            .buttonStyle(.plain)
+            .help(isPinned ? "已固定" : "固定面板")
+
+            // Settings
+            Button(action: { showConfig.toggle() }) {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 26, height: 22)
+            }
+            .buttonStyle(.plain)
+            .popover(isPresented: $showConfig) { configPopover }
+
+            // Reset position
+            Button(action: { onResetPosition?() }) {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 26, height: 22)
+            }
+            .buttonStyle(.plain)
+            .help("重置位置")
+
+            // New session
+            Button(action: saveAndReset) {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 26, height: 22)
+            }
+            .buttonStyle(.plain)
+            .disabled(messages.isEmpty)
+            .opacity(messages.isEmpty ? 0.3 : 1)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(WindowDragHandle())
+    }
+
+    // MARK: - Config Popover
+
+    private var configPopover: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("API 配置")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.primary)
+
+            Group {
+                labeledField("OpenClaw URL", text: $config.openclawBaseURL)
+                labeledField("Hermes URL", text: $config.hermesBaseURL)
+                labeledField("OpenClaw Token", text: $config.openclawToken, secure: true)
+                labeledField("Hermes Token", text: $config.hermesToken, secure: true)
+                labeledField("OpenClaw 模型", text: $config.openclawModel)
+                labeledField("Hermes 模型", text: $config.hermesModel)
+            }
+
+            HStack {
+                Spacer()
+                Button("保存") {
+                    storage.saveConfig(config)
+                    showConfig = false
+                }
+                .font(.system(size: 12, weight: .semibold))
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
+                .background(Color.amber)
+                .foregroundStyle(.white)
+                .clipShape(Capsule())
+                .buttonStyle(.plain)
+                .keyboardShortcut(.defaultAction)
+            }
+            .padding(.top, 4)
+        }
+        .padding(14)
+        .frame(width: 300)
+    }
+
+    private func labeledField(_ label: String, text: Binding<String>, secure: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(.secondary)
+            if secure {
+                SecureField("", text: text)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(Color.white.opacity(0.06))
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+            } else {
+                TextField("", text: text)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(Color.white.opacity(0.06))
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+            }
+        }
+    }
+
+    // MARK: - Message List
+
+    private var messageList: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    if messages.isEmpty {
+                        emptyState
+                    } else {
+                        ForEach(messages) { msg in
+                            MessageBubble(message: msg, provider: provider)
+                                .id(msg.id)
+                                .transition(.asymmetric(
+                                    insertion: .move(edge: .bottom).combined(with: .opacity),
+                                    removal: .opacity
+                                ))
+                        }
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+            }
+            .onChange(of: messages.last?.content.count ?? 0) { _, _ in
+                guard let id = messages.last?.id else { return }
+                withAnimation(.easeOut(duration: 0.15)) {
+                    proxy.scrollTo(id, anchor: .bottom)
+                }
+            }
+        }
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 8) {
+            Spacer()
+            Image(systemName: "sparkle.magnifyingglass")
+                .font(.system(size: 26, weight: .light))
+                .foregroundStyle(Color.amber.opacity(0.5))
+            Text("有什么想问的？")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(.white.opacity(0.85))
+            Text("输入问题 · Return 发送")
+                .font(.system(size: 11))
+                .foregroundStyle(.white.opacity(0.3))
+            Spacer()
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    // MARK: - Input Bar
+
+    private var inputBar: some View {
+        HStack(spacing: 8) {
+            if isLoading {
+                TypingIndicator()
+                    .frame(width: 28)
+            } else {
+                Button(action: send) {
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(input.trimmingCharacters(in: .whitespaces).isEmpty ? .gray : .white)
+                        .frame(width: 28, height: 28)
+                        .background(
+                            input.trimmingCharacters(in: .whitespaces).isEmpty
+                                ? Color.clear
+                                : Color.amber
+                        )
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(input.trimmingCharacters(in: .whitespaces).isEmpty)
+                .keyboardShortcut(.return, modifiers: [])
+            }
+
+            TextField("", text: $input, prompt: placeholder)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13.5))
+                .focused($isInputFocused)
+                .onSubmit(of: .text) { send() }
+                .disabled(isLoading)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(
+            RoundedRectangle(cornerRadius: 10)
+                .fill(Color.white.opacity(0.04))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10)
+                        .stroke(isInputFocused ? Color.amber.opacity(0.25) : Color.white.opacity(0.06), lineWidth: 1)
+                )
+        )
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+    }
+
+    private var placeholder: Text {
+        Text("输入问题…")
+            .foregroundColor(.gray)
+    }
+
+    // MARK: - Send
+
+    private func send() {
+        let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !isLoading else { return }
+
+        withAnimation(.easeOut(duration: 0.2)) {
+            messages.append(Message(role: .user, content: text))
+        }
+        input = ""
+        withAnimation(.easeOut(duration: 0.2)) {
+            messages.append(Message(role: .assistant, content: "", isLoading: true))
+        }
+        isLoading = true
+
+        let service: AIService
+        if provider == .hermes {
+            let h = HermesService(config: config, resumeSessionID: hermesSessionID)
+            service = h
+        } else {
+            service = OpenClawService(config: config)
+        }
+
+        Task { [self, service] in
+            do {
+                var content = ""
+                for try await chunk in service.sendMessageStreaming(session: currentSession) {
+                    content += chunk
+                    if let idx = messages.lastIndex(where: { $0.isLoading }) {
+                        messages[idx].content = content
+                    }
+                }
+                finalizeMessage(content: content)
+                if let hermes = service as? HermesService, let sid = hermes.lastSessionID {
+                    hermesSessionID = sid
+                }
+            } catch {
+                let errMsg = "**错误**: \(error.localizedDescription)"
+                if let idx = messages.lastIndex(where: { $0.isLoading }) {
+                    messages[idx].content = errMsg
+                    messages[idx].isLoading = false
+                }
+                isLoading = false
+            }
+        }
+    }
+
+    private func finalizeMessage(content: String) {
+        if let idx = messages.lastIndex(where: { $0.isLoading }) {
+            messages[idx].content = content
+            messages[idx].isLoading = false
+        }
+        isLoading = false
+    }
+
+    private var currentSession: Session {
+        Session(provider: provider, messages: messages.filter { !$0.isLoading }, hermesSessionID: hermesSessionID)
+    }
+
+    // MARK: - Session
+
+    func closeAndSave() {
+        guard !messages.isEmpty else { return }
+        storage.saveSessionToMD(currentSession)
+    }
+
+    func saveAndReset() {
+        closeAndSave()
+        messages = []
+        hermesSessionID = nil
+    }
+
+    func resetAndFocus() {
+        messages = []
+        hermesSessionID = nil
+        isInputFocused = true
+    }
+}
+
+// MARK: - Message Bubble
+
+struct MessageBubble: View {
+    let message: Message
+    let provider: Provider
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            if message.role == .user {
+                Spacer(minLength: 48)
+            } else {
+                Circle()
+                    .fill(Color.amber.opacity(0.7))
+                    .frame(width: 6, height: 6)
+                    .padding(.top, 6)
+            }
+
+            VStack(alignment: message.role == .user ? .trailing : .leading, spacing: 5) {
+                HStack(spacing: 4) {
+                    if message.role == .user {
+                        Text("你")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(Color.amber.opacity(0.8))
+                    } else {
+                        Text(provider.displayName)
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+
+                if message.isLoading && message.content.isEmpty {
+                    TypingIndicator()
+                        .frame(height: 20)
+                } else {
+                    Markdown(message.content)
+                        .markdownTheme(darkTheme)
+                        .textSelection(.enabled)
+                        .background(Color.clear)
+                }
+            }
+            .padding(.horizontal, 4)
+            .padding(.vertical, 2)
+
+            if message.role == .assistant {
+                Spacer(minLength: 48)
+            }
+        }
+    }
+}
+
+// MARK: - Dark Markdown Theme
+
+nonisolated(unsafe) private let darkTheme = MarkdownUI.Theme.basic
+
+// MARK: - Typing Indicator
+
+struct TypingIndicator: View {
+    @State private var phase = 0
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(0..<3) { i in
+                Circle()
+                    .fill(Color.amber.opacity(0.5))
+                    .frame(width: 5, height: 5)
+                    .scaleEffect(phase == i ? 1.0 : 0.5)
+                    .animation(
+                        .easeInOut(duration: 0.4)
+                            .repeatForever(autoreverses: true)
+                            .delay(Double(i) * 0.15),
+                        value: phase
+                    )
+            }
+        }
+        .onAppear { phase = 2 }
+    }
+}

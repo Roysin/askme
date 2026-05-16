@@ -20,6 +20,8 @@ struct ContentView: View {
     @State private var config: AIConfig
     @State private var showConfig = false
     @State private var isAtBottom = true
+    @State private var scrollThenSend: String?
+    @State private var scrollTrigger = 0
     @FocusState private var isInputFocused: Bool
 
     var onPinChange: ((Bool) -> Void)?
@@ -286,11 +288,21 @@ struct ContentView: View {
                     .animation(.easeOut(duration: 0.2), value: isAtBottom)
                 }
             }
-            // New message sent — try scroll, then show button if it didn't work
+            // Phase 1: scroll to bottom (before content changes)
+            .onChange(of: scrollTrigger) { _, _ in
+                proxy.scrollTo("scroll_bottom", anchor: .bottom)
+                // Phase 2: send after scroll lands
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                    if let text = scrollThenSend {
+                        doSend(text)
+                    }
+                }
+            }
+            // New message appended — keep at bottom
             .onChange(of: messages.count) { _, _ in
                 proxy.scrollTo("scroll_bottom", anchor: .bottom)
             }
-            // Streaming — scroll only if already at bottom
+            // Streaming — only scroll if already at bottom
             .onChange(of: messages.last?.content.count ?? 0) { _, _ in
                 guard isAtBottom else { return }
                 proxy.scrollTo("scroll_bottom", anchor: .bottom)
@@ -368,14 +380,23 @@ struct ContentView: View {
 
     // MARK: - Send
 
+    // Two-phase send: scroll to bottom first, then send
     private func send() {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isLoading else { return }
 
+        input = ""
+        scrollThenSend = text
+        scrollTrigger += 1
+    }
+
+    private func doSend(_ text: String) {
+        guard scrollThenSend == text else { return }
+        scrollThenSend = nil
+
         withAnimation(.easeOut(duration: 0.2)) {
             messages.append(Message(role: .user, content: text))
         }
-        input = ""
         withAnimation(.easeOut(duration: 0.2)) {
             messages.append(Message(role: .assistant, content: "", isLoading: true))
         }

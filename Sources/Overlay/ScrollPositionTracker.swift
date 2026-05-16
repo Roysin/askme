@@ -2,7 +2,6 @@ import AppKit
 import SwiftUI
 
 /// Tracks whether the ScrollView is scrolled near the bottom.
-/// Reports position info to the debug console.
 struct ScrollPositionTracker: NSViewRepresentable {
     @Binding var isAtBottom: Bool
 
@@ -14,7 +13,7 @@ struct ScrollPositionTracker: NSViewRepresentable {
         let view = NSView(frame: .zero)
         view.isHidden = true
         DispatchQueue.main.async {
-            context.coordinator.findClipView(from: view)
+            context.coordinator.attach(from: view)
         }
         return view
     }
@@ -31,12 +30,10 @@ struct ScrollPositionTracker: NSViewRepresentable {
         }
 
         deinit {
-            if let cv = clipView {
-                NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: cv)
-            }
+            remove()
         }
 
-        func findClipView(from view: NSView) {
+        func attach(from view: NSView) {
             var current: NSView? = view
             while let v = current {
                 if let sv = v as? NSScrollView {
@@ -50,30 +47,24 @@ struct ScrollPositionTracker: NSViewRepresentable {
                         name: NSView.boundsDidChangeNotification,
                         object: cv
                     )
-                    updateIsAtBottom()
-                    fputs("[askme-scroll] found NSScrollView, docH=\(sv.documentView?.frame.height ?? 0) clipH=\(cv.frame.height) boundsY=\(cv.bounds.minY)\n", stderr)
+                    updateAtBottom()
                     return
                 }
                 current = v.superview
             }
-            fputs("[askme-scroll] ❌ NSScrollView NOT found in superview chain\n", stderr)
         }
 
-        var _boundsChangeCount = 0
+        private func remove() {
+            if let cv = clipView {
+                NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: cv)
+            }
+        }
 
         @objc private func boundsDidChange(_ n: Notification) {
-            updateIsAtBottom()
-            if _boundsChangeCount % 5 == 0 {
-                guard let cv = clipView, let sv = scrollView else { return }
-                let docH = sv.documentView?.frame.height ?? 0
-                let clipH = cv.frame.height
-                let maxY = max(0, docH - clipH)
-                fputs("[askme-scroll] bounds: y=\(Int(cv.bounds.minY))/\(Int(maxY)) isAtBottom=\(isAtBottom)\n", stderr)
-            }
-            _boundsChangeCount += 1
+            updateAtBottom()
         }
 
-        private func updateIsAtBottom() {
+        private func updateAtBottom() {
             guard let sv = scrollView else { return }
             let cv = sv.contentView
             let docH = sv.documentView?.frame.height ?? 0
@@ -82,7 +73,6 @@ struct ScrollPositionTracker: NSViewRepresentable {
             let atBottom = cv.bounds.minY >= maxY - 50
             if isAtBottom != atBottom {
                 isAtBottom = atBottom
-                fputs("[askme-scroll] isAtBottom → \(atBottom) (y=\(Int(cv.bounds.minY)) maxY=\(Int(maxY)))\n", stderr)
             }
         }
     }

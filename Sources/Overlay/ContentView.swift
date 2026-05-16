@@ -20,7 +20,6 @@ struct ContentView: View {
     @State private var config: AIConfig
     @State private var showConfig = false
     @State private var isAtBottom = true
-    @State private var forceScrollUntil = Date.distantPast
     @FocusState private var isInputFocused: Bool
 
     var onPinChange: ((Bool) -> Void)?
@@ -241,49 +240,60 @@ struct ContentView: View {
 
     private var messageList: some View {
         ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 10) {
-                    if messages.isEmpty {
-                        emptyState
-                    } else {
-                        ForEach(messages) { msg in
-                            MessageBubble(message: msg, provider: provider)
-                                .id(msg.id)
-                                .transition(.asymmetric(
-                                    insertion: .move(edge: .bottom).combined(with: .opacity),
-                                    removal: .opacity
-                                ))
+            ZStack(alignment: .bottomTrailing) {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 10) {
+                        if messages.isEmpty {
+                            emptyState
+                        } else {
+                            ForEach(messages) { msg in
+                                MessageBubble(message: msg, provider: provider)
+                                    .id(msg.id)
+                                    .transition(.asymmetric(
+                                        insertion: .move(edge: .bottom).combined(with: .opacity),
+                                        removal: .opacity
+                                    ))
+                            }
                         }
                     }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+
+                    Color.clear
+                        .frame(height: 0)
+                        .id("scroll_bottom")
+
+                    ScrollPositionTracker(isAtBottom: $isAtBottom)
+                        .frame(width: 0, height: 0)
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
 
-                // Bottom sentinel — always scroll to this
-                Color.clear
-                    .frame(height: 0)
-                    .id("scroll_bottom")
-
-                // Tracker INSIDE ScrollView content for correct NSView hierarchy
-                ScrollPositionTracker(isAtBottom: $isAtBottom)
-                    .frame(width: 0, height: 0)
+                // Floating "scroll to bottom" button
+                if !isAtBottom {
+                    Button(action: {
+                        proxy.scrollTo("scroll_bottom", anchor: .bottom)
+                    }) {
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(.white)
+                            .frame(width: 32, height: 32)
+                            .background(Color.amber.opacity(0.85))
+                            .clipShape(Circle())
+                            .shadow(color: .black.opacity(0.3), radius: 6, y: 2)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(10)
+                    .transition(.scale.combined(with: .opacity))
+                    .animation(.easeOut(duration: 0.2), value: isAtBottom)
+                }
             }
-            // New message sent — always force-scroll to bottom
-            .onChange(of: messages.count) { old, new in
-                // Defer state change to avoid "modifying state during view update"
-                DispatchQueue.main.async {
-                    forceScrollUntil = Date().addingTimeInterval(10)
-                }
+            // New message sent — try scroll, then show button if it didn't work
+            .onChange(of: messages.count) { _, _ in
                 proxy.scrollTo("scroll_bottom", anchor: .bottom)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                    proxy.scrollTo("scroll_bottom", anchor: .bottom)
-                }
             }
-            // Streaming — scroll if at bottom OR within force-scroll window
-            .onChange(of: messages.last?.content.count ?? 0) { old, new in
-                if isAtBottom || Date() < forceScrollUntil {
-                    proxy.scrollTo("scroll_bottom", anchor: .bottom)
-                }
+            // Streaming — scroll only if already at bottom
+            .onChange(of: messages.last?.content.count ?? 0) { _, _ in
+                guard isAtBottom else { return }
+                proxy.scrollTo("scroll_bottom", anchor: .bottom)
             }
         }
     }

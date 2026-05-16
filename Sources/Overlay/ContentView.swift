@@ -20,6 +20,7 @@ struct ContentView: View {
     @State private var config: AIConfig
     @State private var showConfig = false
     @State private var isAtBottom = true
+    @State private var appKitScrollTrigger = 0
     @FocusState private var isInputFocused: Bool
 
     var onPinChange: ((Bool) -> Void)?
@@ -263,14 +264,14 @@ struct ContentView: View {
                         .frame(height: 0)
                         .id("scroll_bottom")
 
-                    ScrollPositionTracker(isAtBottom: $isAtBottom)
+                    ScrollPositionTracker(isAtBottom: $isAtBottom, scrollTrigger: $appKitScrollTrigger)
                         .frame(width: 0, height: 0)
                 }
 
                 // Floating "scroll to bottom" button
                 if !isAtBottom {
                     Button(action: {
-                        proxy.scrollTo("scroll_bottom", anchor: .bottom)
+                        appKitScrollTrigger += 1
                     }) {
                         Image(systemName: "chevron.down")
                             .font(.system(size: 14, weight: .semibold))
@@ -285,10 +286,6 @@ struct ContentView: View {
                     .transition(.scale.combined(with: .opacity))
                     .animation(.easeOut(duration: 0.2), value: isAtBottom)
                 }
-            }
-            // New message sent — try scroll, then show button if it didn't work
-            .onChange(of: messages.count) { _, _ in
-                proxy.scrollTo("scroll_bottom", anchor: .bottom)
             }
             // Streaming — scroll only if already at bottom
             .onChange(of: messages.last?.content.count ?? 0) { _, _ in
@@ -371,6 +368,9 @@ struct ContentView: View {
     private func send() {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isLoading else { return }
+
+        // AppKit scroll — always works regardless of SwiftUI state
+        appKitScrollTrigger += 1
 
         withAnimation(.easeOut(duration: 0.2)) {
             messages.append(Message(role: .user, content: text))

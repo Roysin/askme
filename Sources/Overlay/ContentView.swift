@@ -21,7 +21,6 @@ struct ContentView: View {
 
     var onPinChange: ((Bool) -> Void)?
     var onResetPosition: (() -> Void)?
-    var onDragEnded: (() -> Void)?
 
     @State private var isPinned = false {
         didSet { onPinChange?(isPinned) }
@@ -130,7 +129,7 @@ struct ContentView: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
-        .background(WindowDragHandle(onDragEnded: onDragEnded))
+        .background(WindowDragHandle())
     }
 
     // MARK: - Config Popover

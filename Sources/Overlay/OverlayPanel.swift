@@ -26,10 +26,58 @@ final class OverlayPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
 
-    // Esc key closes the panel
+    // MARK: - Snap During Drag
+
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        let proposed = super.constrainFrameRect(frameRect, to: screen)
+        guard let screen = screen ?? NSScreen.main else { return proposed }
+
+        let threshold: CGFloat = 100
+        let centerThreshold: CGFloat = 30
+        let visible = screen.visibleFrame
+        var snapped = proposed
+
+        let nearLeft = proposed.minX <= visible.minX + threshold
+        let nearRight = proposed.maxX >= visible.maxX - threshold
+        let nearTop = proposed.maxY >= visible.maxY - threshold
+        let nearBottom = proposed.minY <= visible.minY + threshold
+
+        guard nearLeft || nearRight || nearTop || nearBottom else { return proposed }
+
+        let midXDist = abs(proposed.midX - visible.midX)
+        let midYDist = abs(proposed.midY - visible.midY)
+
+        // Edge-center snaps (higher priority)
+        if nearLeft && midYDist < centerThreshold {
+            snapped.origin.x = visible.minX
+            snapped.origin.y = visible.midY - snapped.height / 2
+        } else if nearRight && midYDist < centerThreshold {
+            snapped.origin.x = visible.maxX - snapped.width
+            snapped.origin.y = visible.midY - snapped.height / 2
+        } else if nearTop && midXDist < centerThreshold {
+            snapped.origin.y = visible.maxY - snapped.height
+            snapped.origin.x = visible.midX - snapped.width / 2
+        } else if nearBottom && midXDist < centerThreshold {
+            snapped.origin.y = visible.minY
+            snapped.origin.x = visible.midX - snapped.width / 2
+        } else {
+            // Corner and basic edge snaps
+            if nearLeft { snapped.origin.x = visible.minX }
+            if nearRight { snapped.origin.x = visible.maxX - snapped.width }
+            if nearTop { snapped.origin.y = visible.maxY - snapped.height }
+            if nearBottom { snapped.origin.y = visible.minY }
+        }
+
+        return snapped
+    }
+
+    // MARK: - Esc
+
     override func cancelOperation(_ sender: Any?) {
         onClose?()
     }
+
+    // MARK: - Position
 
     static func centeredRect(width: CGFloat, height: CGFloat) -> NSRect {
         guard let screen = NSScreen.main?.visibleFrame else {

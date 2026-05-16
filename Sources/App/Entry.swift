@@ -127,54 +127,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
         storage.saveConfig(config)
     }
 
-    /// Snap panel to edge/center if within threshold.
+    /// Snap panel to edge/center if within threshold or past screen edge.
     private func snapToEdgeIfNeeded() {
         guard let panel = overlayPanel, let screen = panel.screen ?? NSScreen.main else { return }
-        let threshold: CGFloat = 80
+        let threshold: CGFloat = 100
         let visible = screen.visibleFrame
         let frame = panel.frame
-        let screenMidX = visible.midX
-        let screenMidY = visible.midY
+
+        // Detect edges the panel is near or past
+        let nearLeft = frame.minX <= visible.minX + threshold
+        let nearRight = frame.maxX >= visible.maxX - threshold
+        let nearTop = frame.maxY >= visible.maxY - threshold
+        let nearBottom = frame.minY <= visible.minY + threshold
+        guard nearLeft || nearRight || nearTop || nearBottom else { return }
 
         var newX = frame.origin.x
         var newY = frame.origin.y
 
-        // Horizontal snap
-        if abs(frame.minX - visible.minX) < threshold {
+        // High priority: edge-center snaps
+        if nearLeft && abs(frame.midY - visible.midY) < 60 {
             newX = visible.minX
-        } else if abs(frame.maxX - visible.maxX) < threshold {
+            newY = visible.midY - frame.height / 2
+        } else if nearRight && abs(frame.midY - visible.midY) < 60 {
             newX = visible.maxX - frame.width
-        }
-
-        // Vertical snap
-        if abs(frame.maxY - visible.maxY) < threshold {
+            newY = visible.midY - frame.height / 2
+        } else if nearTop && abs(frame.midX - visible.midX) < 60 {
             newY = visible.maxY - frame.height
-        } else if abs(frame.minY - visible.minY) < threshold {
+            newX = visible.midX - frame.width / 2
+        } else if nearBottom && abs(frame.midX - visible.midX) < 60 {
             newY = visible.minY
+            newX = visible.midX - frame.width / 2
+        } else {
+            // Corner and basic edge snaps
+            if nearLeft { newX = visible.minX }
+            if nearRight { newX = visible.maxX - frame.width }
+            if nearTop { newY = visible.maxY - frame.height }
+            if nearBottom { newY = visible.minY }
         }
 
-        // Edge-center snaps (when close to an edge AND near center of that edge)
-        if abs(frame.minX - visible.minX) < threshold && abs(frame.midY - screenMidY) < 60 {
-            newX = visible.minX
-            newY = screenMidY - frame.height / 2
-        }
-        if abs(frame.maxX - visible.maxX) < threshold && abs(frame.midY - screenMidY) < 60 {
-            newX = visible.maxX - frame.width
-            newY = screenMidY - frame.height / 2
-        }
-        if abs(frame.maxY - visible.maxY) < threshold && abs(frame.midX - screenMidX) < 60 {
-            newY = visible.maxY - frame.height
-            newX = screenMidX - frame.width / 2
-        }
-        if abs(frame.minY - visible.minY) < threshold && abs(frame.midX - screenMidX) < 60 {
-            newY = visible.minY
-            newX = screenMidX - frame.width / 2
-        }
-
-        guard newX != frame.origin.x || newY != frame.origin.y else { return }
+        // Skip if delta is negligible
+        let dx = abs(newX - frame.origin.x)
+        let dy = abs(newY - frame.origin.y)
+        guard dx > 2 || dy > 2 else { return }
 
         isProgrammaticMove = true
-        panel.setFrameOrigin(CGPoint(x: newX, y: newY))
+        var newFrame = frame
+        newFrame.origin = CGPoint(x: newX, y: newY)
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = min(0.25, Double(max(dx, dy) / 600))
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            panel.animator().setFrame(newFrame, display: true)
+        }
         isProgrammaticMove = false
 
         // Save snapped position

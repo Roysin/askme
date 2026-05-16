@@ -30,6 +30,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
         contentView.onResetPosition = { [weak self] in
             self?.resetPanelPosition()
         }
+        contentView.onDragEnded = { [weak self] in
+            self?.snapToEdgeIfNeeded()
+        }
         self.contentView = contentView
 
         let hostingView = NSHostingView(rootView: contentView)
@@ -121,6 +124,63 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
         var config = storage.loadConfig()
         config.panelX = Double(panel.frame.origin.x)
         config.panelY = Double(panel.frame.origin.y)
+        storage.saveConfig(config)
+    }
+
+    /// Snap panel to edge/center if within threshold.
+    private func snapToEdgeIfNeeded() {
+        guard let panel = overlayPanel, let screen = panel.screen ?? NSScreen.main else { return }
+        let threshold: CGFloat = 80
+        let visible = screen.visibleFrame
+        let frame = panel.frame
+        let screenMidX = visible.midX
+        let screenMidY = visible.midY
+
+        var newX = frame.origin.x
+        var newY = frame.origin.y
+
+        // Horizontal snap
+        if abs(frame.minX - visible.minX) < threshold {
+            newX = visible.minX
+        } else if abs(frame.maxX - visible.maxX) < threshold {
+            newX = visible.maxX - frame.width
+        }
+
+        // Vertical snap
+        if abs(frame.maxY - visible.maxY) < threshold {
+            newY = visible.maxY - frame.height
+        } else if abs(frame.minY - visible.minY) < threshold {
+            newY = visible.minY
+        }
+
+        // Edge-center snaps (when close to an edge AND near center of that edge)
+        if abs(frame.minX - visible.minX) < threshold && abs(frame.midY - screenMidY) < 60 {
+            newX = visible.minX
+            newY = screenMidY - frame.height / 2
+        }
+        if abs(frame.maxX - visible.maxX) < threshold && abs(frame.midY - screenMidY) < 60 {
+            newX = visible.maxX - frame.width
+            newY = screenMidY - frame.height / 2
+        }
+        if abs(frame.maxY - visible.maxY) < threshold && abs(frame.midX - screenMidX) < 60 {
+            newY = visible.maxY - frame.height
+            newX = screenMidX - frame.width / 2
+        }
+        if abs(frame.minY - visible.minY) < threshold && abs(frame.midX - screenMidX) < 60 {
+            newY = visible.minY
+            newX = screenMidX - frame.width / 2
+        }
+
+        guard newX != frame.origin.x || newY != frame.origin.y else { return }
+
+        isProgrammaticMove = true
+        panel.setFrameOrigin(CGPoint(x: newX, y: newY))
+        isProgrammaticMove = false
+
+        // Save snapped position
+        var config = storage.loadConfig()
+        config.panelX = Double(newX)
+        config.panelY = Double(newY)
         storage.saveConfig(config)
     }
 

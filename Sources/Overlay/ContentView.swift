@@ -1,4 +1,6 @@
 		import SwiftUI
+import AppKit
+import ServiceManagement
 import MarkdownUI
 
 // MARK: - Design Tokens
@@ -116,6 +118,16 @@ struct ContentView: View {
             .buttonStyle(.plain)
             .help("重置位置")
 
+            // History
+            Button(action: openHistory) {
+                Image(systemName: "folder")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 26, height: 22)
+            }
+            .buttonStyle(.plain)
+            .help("历史记录")
+
             // New session
             Button(action: saveAndReset) {
                 Image(systemName: "arrow.triangle.2.circlepath")
@@ -148,6 +160,34 @@ struct ContentView: View {
                 labeledField("OpenClaw 模型", text: $config.openclawModel)
                 labeledField("Hermes 模型", text: $config.hermesModel)
             }
+
+            Divider()
+                .background(Color.white.opacity(0.06))
+
+            Toggle(isOn: Binding(
+                get: { SMAppService.mainApp.status == .enabled },
+                set: { enabled in
+                    do {
+                        if enabled {
+                            try SMAppService.mainApp.register()
+                        } else {
+                            try SMAppService.mainApp.unregister()
+                        }
+                    } catch {
+                        print("launch at login: \(error)")
+                    }
+                }
+            )) {
+                HStack(spacing: 6) {
+                    Image(systemName: "power")
+                        .font(.system(size: 10))
+                    Text("开机自启动")
+                        .font(.system(size: 12))
+                }
+                .foregroundStyle(.primary)
+            }
+            .toggleStyle(.switch)
+            .controlSize(.small)
 
             HStack {
                 Spacer()
@@ -351,6 +391,14 @@ struct ContentView: View {
 
     private var currentSession: Session {
         Session(provider: provider, messages: messages.filter { !$0.isLoading }, hermesSessionID: hermesSessionID)
+    }
+
+    // MARK: - History
+
+    private func openHistory() {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let url = home.appendingPathComponent(".askme/sessions")
+        NSWorkspace.shared.open(url)
     }
 
     // MARK: - Session

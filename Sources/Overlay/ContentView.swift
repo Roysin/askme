@@ -2,6 +2,11 @@
 import AppKit
 import ServiceManagement
 import MarkdownUI
+import OSLog
+
+// MARK: - State Debug Logging
+
+private let scrollLog = Logger(subsystem: "com.baolisongshu.askme", category: "scroll")
 
 // MARK: - Design Tokens
 
@@ -260,10 +265,6 @@ struct ContentView: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 12)
 
-                    Color.clear
-                        .frame(height: 0)
-                        .id("scroll_bottom")
-
                     ScrollPositionTracker(isAtBottom: $isAtBottom, scrollTrigger: $appKitScrollTrigger)
                         .frame(width: 0, height: 0)
                 }
@@ -287,10 +288,16 @@ struct ContentView: View {
                     .animation(.easeOut(duration: 0.2), value: isAtBottom)
                 }
             }
-            // Streaming — scroll only if already at bottom
-            .onChange(of: messages.last?.content.count ?? 0) { _, _ in
-                guard isAtBottom else { return }
-                proxy.scrollTo("scroll_bottom", anchor: .bottom)
+            // Streaming — keep scrolled to bottom if user is already at bottom
+            .onChange(of: messages.last?.content.count ?? 0) { old, new in
+                guard isAtBottom, let lastMsg = messages.last else {
+                    if !(isAtBottom) {
+                        scrollLog.debug("onChange SKIP (not at bottom): old=\(old) new=\(new) isAtBottom=\(self.isAtBottom)")
+                    }
+                    return
+                }
+                scrollLog.debug("onChange SCROLL: old=\(old) new=\(new) lastId=\(lastMsg.id.uuidString.prefix(8))")
+                proxy.scrollTo(lastMsg.id, anchor: .bottom)
             }
         }
     }
@@ -369,17 +376,17 @@ struct ContentView: View {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isLoading else { return }
 
-        // AppKit scroll — always works regardless of SwiftUI state
-        appKitScrollTrigger += 1
+        scrollLog.debug("send BEGIN: msgCount=\(self.messages.count) trigger=\(self.appKitScrollTrigger) isAtBottom=\(self.isAtBottom)")
 
-        withAnimation(.easeOut(duration: 0.2)) {
-            messages.append(Message(role: .user, content: text))
-        }
+        messages.append(Message(role: .user, content: text))
         input = ""
-        withAnimation(.easeOut(duration: 0.2)) {
-            messages.append(Message(role: .assistant, content: "", isLoading: true))
-        }
+        messages.append(Message(role: .assistant, content: "", isLoading: true))
+
+        // AppKit scroll — fires on next tick via ScrollPositionTracker
+        appKitScrollTrigger += 1
         isLoading = true
+
+        scrollLog.debug("send AFTER: msgCount=\(self.messages.count) trigger=\(self.appKitScrollTrigger) isLoading=\(self.isLoading)")
 
         let service: AIService
         if provider == .hermes {
@@ -417,6 +424,7 @@ struct ContentView: View {
         if let idx = messages.lastIndex(where: { $0.isLoading }) {
             messages[idx].content = content
             messages[idx].isLoading = false
+            scrollLog.debug("finalize: idx=\(idx) contentLen=\(content.count) isAtBottom=\(self.isAtBottom)")
         }
         isLoading = false
     }

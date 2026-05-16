@@ -20,6 +20,7 @@ struct ContentView: View {
     @State private var config: AIConfig
     @State private var showConfig = false
     @State private var isAtBottom = true
+    @State private var forceScrollUntil = Date.distantPast
     @FocusState private var isInputFocused: Bool
 
     var onPinChange: ((Bool) -> Void)?
@@ -267,19 +268,20 @@ struct ContentView: View {
                 ScrollPositionTracker(isAtBottom: $isAtBottom)
                     .frame(width: 0, height: 0)
             }
-            // New message sent — scroll to bottom
+            // New message sent — always force-scroll to bottom
             .onChange(of: messages.count) { old, new in
-                fputs("[askme-scroll] onChange(count): \(old)→\(new) isAtBottom=\(isAtBottom)\n", stderr)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                // Defer state change to avoid "modifying state during view update"
+                DispatchQueue.main.async {
+                    forceScrollUntil = Date().addingTimeInterval(10)
+                }
+                proxy.scrollTo("scroll_bottom", anchor: .bottom)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                     proxy.scrollTo("scroll_bottom", anchor: .bottom)
-                    fputs("[askme-scroll] scrollTo('scroll_bottom') called\n", stderr)
                 }
             }
-            // Streaming update — scroll only if user is at bottom
+            // Streaming — scroll if at bottom OR within force-scroll window
             .onChange(of: messages.last?.content.count ?? 0) { old, new in
-                fputs("[askme-scroll] onChange(content): \(old)→\(new) isAtBottom=\(isAtBottom)\n", stderr)
-                guard isAtBottom else { return }
-                DispatchQueue.main.async {
+                if isAtBottom || Date() < forceScrollUntil {
                     proxy.scrollTo("scroll_bottom", anchor: .bottom)
                 }
             }

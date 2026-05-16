@@ -25,11 +25,13 @@ struct ScrollViewForceController: NSViewRepresentable {
         context.coordinator.prevScrollTrigger = scrollTrigger
         guard scrollTrigger != prev else { return }
 
-        let sv = context.coordinator.scrollView
-        if sv == nil || sv?.window == nil {
+        if context.coordinator.scrollView?.window == nil {
             context.coordinator.findScrollView(from: nsView)
         }
-        context.coordinator.scrollToBottom()
+        // Defer scroll to next runloop so SwiftUI layout completes first
+        DispatchQueue.main.async {
+            context.coordinator.scrollToBottom()
+        }
     }
 
     // MARK: - Coordinator
@@ -50,7 +52,8 @@ struct ScrollViewForceController: NSViewRepresentable {
         // MARK: - Find NSScrollView
 
         func findScrollView(from view: NSView) {
-            // Method 1: walk superview chain up from this view
+            // Walk up the superview chain from this view (which is inside the
+            // ScrollView's content) to find the enclosing NSScrollView.
             var current: NSView? = view
             while let v = current {
                 if let sv = v as? NSScrollView {
@@ -58,21 +61,6 @@ struct ScrollViewForceController: NSViewRepresentable {
                     return
                 }
                 current = v.superview
-            }
-
-            // Method 2: recursive search from window content view
-            guard let window = view.window,
-                  let root = window.contentView else { return }
-            findNSScrollView(in: root)
-        }
-
-        private func findNSScrollView(in view: NSView) {
-            if let sv = view as? NSScrollView {
-                setupScrollView(sv)
-                return
-            }
-            for subview in view.subviews {
-                findNSScrollView(in: subview)
             }
         }
 
@@ -102,7 +90,7 @@ struct ScrollViewForceController: NSViewRepresentable {
 
         func scrollToBottom() {
             guard let sv = scrollView else { return }
-            sv.scrollToEndOfDocument(nil)
+            sv.contentView.scroll(to: NSPoint(x: 0, y: CGFloat.greatestFiniteMagnitude))
         }
 
         // MARK: - Bounds tracking

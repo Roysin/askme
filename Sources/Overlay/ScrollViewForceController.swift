@@ -1,12 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// Bridges AppKit's NSScrollView into SwiftUI to force scroll-to-bottom
-/// regardless of user interaction state (unlike SwiftUI's ScrollViewReader.scrollTo,
-/// which silently fails after the user has manually scrolled).
-struct ScrollViewForceController: NSViewRepresentable {
+/// Tracks whether the ScrollView is scrolled near the bottom.
+struct ScrollPositionTracker: NSViewRepresentable {
     @Binding var isAtBottom: Bool
-    let scrollTrigger: Int
 
     func makeCoordinator() -> Coordinator {
         Coordinator(isAtBottom: $isAtBottom)
@@ -14,99 +11,60 @@ struct ScrollViewForceController: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSView {
         let view = NSView(frame: .zero)
+        view.isHidden = true
         DispatchQueue.main.async {
-            context.coordinator.findScrollView(from: view)
+            context.coordinator.findClipView(from: view)
         }
         return view
     }
 
-    func updateNSView(_ nsView: NSView, context: Context) {
-        let prev = context.coordinator.prevScrollTrigger
-        context.coordinator.prevScrollTrigger = scrollTrigger
-        guard scrollTrigger != prev else { return }
-
-        if context.coordinator.scrollView?.window == nil {
-            context.coordinator.findScrollView(from: nsView)
-        }
-        // Defer scroll to next runloop so SwiftUI layout completes first
-        DispatchQueue.main.async {
-            context.coordinator.scrollToBottom()
-        }
-    }
-
-    // MARK: - Coordinator
+    func updateNSView(_ nsView: NSView, context: Context) {}
 
     final class Coordinator: NSObject, @unchecked Sendable {
         @Binding private var isAtBottom: Bool
-        weak var scrollView: NSScrollView?
-        var prevScrollTrigger = 0
 
         init(isAtBottom: Binding<Bool>) {
             self._isAtBottom = isAtBottom
         }
 
         deinit {
-            removeScrollObserver()
+            if let cv = clipView {
+                NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: cv)
+            }
         }
 
-        // MARK: - Find NSScrollView
+        private weak var clipView: NSClipView?
 
-        func findScrollView(from view: NSView) {
-            // Walk up the superview chain from this view (which is inside the
-            // ScrollView's content) to find the enclosing NSScrollView.
+        func findClipView(from view: NSView) {
             var current: NSView? = view
             while let v = current {
                 if let sv = v as? NSScrollView {
-                    setupScrollView(sv)
+                    let cv = sv.contentView
+                    self.clipView = cv
+                    cv.postsBoundsChangedNotifications = true
+                    NotificationCenter.default.addObserver(
+                        self,
+                        selector: #selector(boundsDidChange),
+                        name: NSView.boundsDidChangeNotification,
+                        object: cv
+                    )
+                    updateIsAtBottom(cv, sv: sv)
                     return
                 }
                 current = v.superview
             }
         }
 
-        private func setupScrollView(_ sv: NSScrollView) {
-            scrollView = sv
-            sv.contentView.postsBoundsChangedNotifications = true
-            NotificationCenter.default.addObserver(
-                self,
-                selector: #selector(boundsDidChange),
-                name: NSView.boundsDidChangeNotification,
-                object: sv.contentView
-            )
-            updateIsAtBottom()
+        @objc private func boundsDidChange(_ n: Notification) {
+            guard let cv = n.object as? NSClipView, let sv = cv.superview as? NSScrollView else { return }
+            updateIsAtBottom(cv, sv: sv)
         }
 
-        private func removeScrollObserver() {
-            if let cv = scrollView?.contentView {
-                NotificationCenter.default.removeObserver(
-                    self,
-                    name: NSView.boundsDidChangeNotification,
-                    object: cv
-                )
-            }
-        }
-
-        // MARK: - Scroll
-
-        func scrollToBottom() {
-            guard let sv = scrollView else { return }
-            sv.contentView.scroll(to: NSPoint(x: 0, y: CGFloat.greatestFiniteMagnitude))
-        }
-
-        // MARK: - Bounds tracking
-
-        @objc private func boundsDidChange(_ notification: Notification) {
-            updateIsAtBottom()
-        }
-
-        private func updateIsAtBottom() {
-            guard let sv = scrollView else { return }
-            let cv = sv.contentView
+        private func updateIsAtBottom(_ cv: NSClipView, sv: NSScrollView) {
             let docH = sv.documentView?.frame.height ?? 0
             let clipH = cv.frame.height
             let maxY = max(0, docH - clipH)
-            let threshold: CGFloat = 50
-            isAtBottom = cv.bounds.minY >= maxY - threshold
+            isAtBottom = cv.bounds.minY >= maxY - 50
         }
     }
 }

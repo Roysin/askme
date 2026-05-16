@@ -20,7 +20,6 @@ struct ContentView: View {
     @State private var config: AIConfig
     @State private var showConfig = false
     @State private var isAtBottom = true
-    @State private var scrollTrigger = 0
     @FocusState private var isInputFocused: Bool
 
     var onPinChange: ((Bool) -> Void)?
@@ -240,40 +239,44 @@ struct ContentView: View {
     // MARK: - Message List
 
     private var messageList: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 10) {
-                if messages.isEmpty {
-                    emptyState
-                } else {
-                    ForEach(messages) { msg in
-                        MessageBubble(message: msg, provider: provider)
-                            .id(msg.id)
-                            .transition(.asymmetric(
-                                insertion: .move(edge: .bottom).combined(with: .opacity),
-                                removal: .opacity
-                            ))
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    if messages.isEmpty {
+                        emptyState
+                    } else {
+                        ForEach(messages) { msg in
+                            MessageBubble(message: msg, provider: provider)
+                                .id(msg.id)
+                                .transition(.asymmetric(
+                                    insertion: .move(edge: .bottom).combined(with: .opacity),
+                                    removal: .opacity
+                                ))
+                        }
                     }
                 }
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
 
-            // Controller placed INSIDE the ScrollView's content hierarchy
-            ScrollViewForceController(isAtBottom: $isAtBottom, scrollTrigger: scrollTrigger)
-                .frame(width: 0, height: 0)
-        }
-        // New message sent — always scroll to bottom
-        .onChange(of: messages.count) { _, _ in
-            DispatchQueue.main.async {
-                scrollTrigger += 1
+                // Bottom sentinel — always scroll to this
+                Color.clear
+                    .frame(height: 0)
+                    .id("scroll_bottom")
             }
-        }
-        // Streaming update — only scroll if user is at bottom
-        .onChange(of: messages.last?.content.count ?? 0) { _, _ in
-            guard isAtBottom else { return }
-            DispatchQueue.main.async {
-                scrollTrigger += 1
+            // New message sent — scroll to bottom
+            .onChange(of: messages.count) { _, _ in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                    proxy.scrollTo("scroll_bottom", anchor: .bottom)
+                }
             }
+            // Streaming update — scroll only if user is at bottom
+            .onChange(of: messages.last?.content.count ?? 0) { _, _ in
+                guard isAtBottom else { return }
+                DispatchQueue.main.async {
+                    proxy.scrollTo("scroll_bottom", anchor: .bottom)
+                }
+            }
+            .background(ScrollPositionTracker(isAtBottom: $isAtBottom))
         }
     }
 

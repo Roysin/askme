@@ -1,4 +1,4 @@
-			import SwiftUI
+				import SwiftUI
 import AppKit
 import ServiceManagement
 import MarkdownUI
@@ -264,12 +264,16 @@ struct ContentView: View {
         }
         // New message sent — always scroll to bottom
         .onChange(of: messages.count) { _, _ in
-            scrollTrigger += 1
+            DispatchQueue.main.async {
+                scrollTrigger += 1
+            }
         }
         // Streaming update — only scroll if user is at bottom
         .onChange(of: messages.last?.content.count ?? 0) { _, _ in
             guard isAtBottom else { return }
-            scrollTrigger += 1
+            DispatchQueue.main.async {
+                scrollTrigger += 1
+            }
         }
     }
 

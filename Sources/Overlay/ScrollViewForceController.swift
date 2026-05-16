@@ -14,7 +14,6 @@ struct ScrollViewForceController: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSView {
         let view = NSView(frame: .zero)
-        // Defer finding the scroll view until the view is in the window
         DispatchQueue.main.async {
             context.coordinator.findScrollView(from: view)
         }
@@ -26,7 +25,8 @@ struct ScrollViewForceController: NSViewRepresentable {
         context.coordinator.prevScrollTrigger = scrollTrigger
         guard scrollTrigger != prev else { return }
 
-        if context.coordinator.scrollView?.window == nil {
+        let sv = context.coordinator.scrollView
+        if sv == nil || sv?.window == nil {
             context.coordinator.findScrollView(from: nsView)
         }
         context.coordinator.scrollToBottom()
@@ -44,43 +44,68 @@ struct ScrollViewForceController: NSViewRepresentable {
         }
 
         deinit {
-            if let cv = scrollView?.contentView {
-                NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: cv)
-            }
+            removeScrollObserver()
         }
 
+        // MARK: - Find NSScrollView
+
         func findScrollView(from view: NSView) {
-            // Walk up the superview chain from this placeholder view
-            // to find the enclosing NSScrollView.
-            // Our NSView is inside the ScrollView's content hierarchy, so
-            // the chain should be: view → ... → NSHostingView → NSClipView → NSScrollView
+            // Method 1: walk superview chain up from this view
             var current: NSView? = view
             while let v = current {
                 if let sv = v as? NSScrollView {
-                    scrollView = sv
-                    sv.contentView.postsBoundsChangedNotifications = true
-                    NotificationCenter.default.addObserver(
-                        self,
-                        selector: #selector(boundsDidChange),
-                        name: NSView.boundsDidChangeNotification,
-                        object: sv.contentView
-                    )
-                    updateIsAtBottom()
+                    setupScrollView(sv)
                     return
                 }
                 current = v.superview
             }
+
+            // Method 2: recursive search from window content view
+            guard let window = view.window,
+                  let root = window.contentView else { return }
+            findNSScrollView(in: root)
         }
+
+        private func findNSScrollView(in view: NSView) {
+            if let sv = view as? NSScrollView {
+                setupScrollView(sv)
+                return
+            }
+            for subview in view.subviews {
+                findNSScrollView(in: subview)
+            }
+        }
+
+        private func setupScrollView(_ sv: NSScrollView) {
+            scrollView = sv
+            sv.contentView.postsBoundsChangedNotifications = true
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(boundsDidChange),
+                name: NSView.boundsDidChangeNotification,
+                object: sv.contentView
+            )
+            updateIsAtBottom()
+        }
+
+        private func removeScrollObserver() {
+            if let cv = scrollView?.contentView {
+                NotificationCenter.default.removeObserver(
+                    self,
+                    name: NSView.boundsDidChangeNotification,
+                    object: cv
+                )
+            }
+        }
+
+        // MARK: - Scroll
 
         func scrollToBottom() {
             guard let sv = scrollView else { return }
-            let cv = sv.contentView
-            let docH = sv.documentView?.frame.height ?? 0
-            let clipH = cv.frame.height
-            let maxY = max(0, docH - clipH)
-            cv.scroll(to: NSPoint(x: 0, y: maxY))
-            sv.reflectScrolledClipView(cv)
+            sv.scrollToEndOfDocument(nil)
         }
+
+        // MARK: - Bounds tracking
 
         @objc private func boundsDidChange(_ notification: Notification) {
             updateIsAtBottom()

@@ -262,6 +262,10 @@ struct ContentView: View {
                 Color.clear
                     .frame(height: 0)
                     .id("scroll_bottom")
+
+                // Tracker INSIDE ScrollView content for correct NSView hierarchy
+                ScrollPositionTracker(isAtBottom: $isAtBottom)
+                    .frame(width: 0, height: 0)
             }
             // New message sent — scroll to bottom
             .onChange(of: messages.count) { old, new in
@@ -279,7 +283,6 @@ struct ContentView: View {
                     proxy.scrollTo("scroll_bottom", anchor: .bottom)
                 }
             }
-            .background(ScrollPositionTracker(isAtBottom: $isAtBottom))
         }
     }
 

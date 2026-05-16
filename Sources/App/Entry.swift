@@ -21,6 +21,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
     private let storage = SessionStorage()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Kill other instances (last one wins)
+        let bundleID = Bundle.main.bundleIdentifier ?? "com.baolisongshu.askme"
+        for app in NSRunningApplication.runningApplications(withBundleIdentifier: bundleID) {
+            if app != NSRunningApplication.current {
+                app.terminate()
+            }
+        }
+
         NSApp.setActivationPolicy(.accessory)
 
         var contentView = ContentView()

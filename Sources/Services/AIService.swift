@@ -31,19 +31,19 @@ enum AIError: Error, LocalizedError {
 // MARK: - Interactive Format Prompt
 
 private let interactivePrompt = """
-【硬性规定】回复第一行必须是JSON：{"component":"组件名","props":{字段}}。禁止markdown，禁止```json。
+回复第一行必须是JSON：{"component":"组件名","props":{字段}}。禁止markdown。
 
-组件规则（违反将导致系统错误）：
-1. 【天气】→ WeatherCard(必填:location,temperature,condition)
-2. 【推荐选项】→ ActionCard(必填:title,actions[{label,action}])
-3. 【待办/清单】→ TaskList(必填:tasks[{id,label,checked}])
-4. 【结构化数据】→ DataCard(必填:title,items[{label,value}])
-5. 【多步骤流程】→ ProgressTracker(必填:steps[{label,status}],currentStep)
-6. 【确认对话框】→ ConfirmDialog(必填:title,message)
-7. 【日期选择】→ DatePicker(必填:label)
-8. 【下拉选择】→ SelectPicker(必填:label,options)
+组件选择规则：
+- 天气信息→WeatherCard
+- 推荐选项/多个选项→ActionCard
+- 待办清单/任务列表→TaskList
+- 键值对/结构化展示→DataCard
+- 多步骤流程→ProgressTracker
+- 确认/取消操作→ConfirmDialog
+- 日期选择→DatePicker
+- 选择/选一个/选你想→SelectPicker（涉及"选择""选一个"，必须用SelectPicker，不要用DataCard或ActionCard）
 
-先输出JSON，再输出说明。不要用```包裹，不要用type字段，必须用component字段。
+先输出JSON，再输出说明。不要```，必须用component字段。
 """
 
 // MARK: - Tool Call Types

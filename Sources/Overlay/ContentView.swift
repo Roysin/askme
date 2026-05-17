@@ -757,7 +757,9 @@ extension MessageBubble {
             }
 
         case .datePicker(let data):
-            DatePickerView(data: data)
+            DatePickerView(data: data) { text in
+                onAction?(text)
+            }
 
         case .selectPicker(let data):
             SelectPickerView(data: data) { text in

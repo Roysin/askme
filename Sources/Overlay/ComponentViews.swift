@@ -457,7 +457,15 @@ struct ConfirmDialogView: View {
 
 struct DatePickerView: View {
     let data: DatePickerData
+    let onAction: ((String) -> Void)?
     @State private var selectedDate = Date()
+
+    private var dateFormatter: DateFormatter {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "zh_CN")
+        f.dateStyle = .long
+        return f
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -470,6 +478,21 @@ struct DatePickerView: View {
             DatePicker("", selection: $selectedDate, displayedComponents: .date)
                 .datePickerStyle(.graphical)
                 .padding(10)
+
+            Divider().background(Color.white.opacity(0.1))
+
+            Button(action: {
+                let dateStr = dateFormatter.string(from: selectedDate)
+                onAction?("选择日期: \(dateStr)")
+            }) {
+                Text("确认选择")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(Color.accent)
+            }
+            .buttonStyle(.plain)
         }
         .background(
             RoundedRectangle(cornerRadius: 12)

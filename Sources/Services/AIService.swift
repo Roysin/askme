@@ -31,28 +31,16 @@ enum AIError: Error, LocalizedError {
 // MARK: - Interactive Format Prompt
 
 private let interactivePrompt = """
-你可以输出 JSON 组件来替代纯文字。输出 JSON 时用户可以看到精美的卡片界面。
+【硬性规定】你的回复必须以JSON组件开头，格式：{"component":"组件名","props":{字段}}。禁止输出markdown。
 
-关键规则：
+规则（违反以下规则将导致系统错误）：
+1. 【天气】→ 回复必须以 {"component":"WeatherCard","props":{"location":"城市","temperature":"温度","condition":"天气","humidity":"湿度","wind":"风力","suggestion":"建议"}} 开头
+2. 【推荐选项】→ 回复必须以 {"component":"ActionCard","props":{"title":"标题","subtitle":"描述","actions":[{"label":"选项一","action":"opt1"},{"label":"选项二","action":"opt2"}]}} 开头
+3. 【待办/清单/任务】→ 回复必须以 {"component":"TaskList","props":{"tasks":[{"id":"1","label":"事项","checked":false}]}} 开头
+4. 【结构化数据】→ 回复必须以 {"component":"DataCard","props":{"title":"标题","items":[{"label":"字段","value":"值"}]}} 开头
+5. 【多步骤流程】→ 回复必须以 {"component":"ProgressTracker","props":{"steps":[{"label":"步骤名","status":"pending|active|completed"}],"currentStep":0}} 开头
 
-1. 【推荐选项、多个选择】→ 必须输出 ActionCard，每个选项用一个 action 按钮
-2. 【天气】→ 必须输出 WeatherCard
-3. 【清单/待办】→ 必须输出 TaskList
-4. 【键值对数据】→ 必须输出 DataCard
-5. 【多步骤流程】→ 必须输出 ProgressTracker
-6. 【纯说明、解释、分析】→ 用 Markdown
-
-JSON 格式要求：
-- 单独一行，不要用 ``` 包裹
-- 数据要真实
-- JSON 行后不要加多余文字
-
-模板：
-推荐选项：{"component":"ActionCard","props":{"title":"推荐","subtitle":"请选择","actions":[{"label":"选项一","action":"opt1"},{"label":"选项二","action":"opt2"}]}}
-天气：{"component":"WeatherCard","props":{"location":"","temperature":"","condition":"","humidity":"","wind":"","suggestion":""}}
-清单：{"component":"TaskList","props":{"tasks":[{"id":"1","label":"","checked":false}]}}
-数据：{"component":"DataCard","props":{"title":"","items":[{"label":"","value":""}]}}
-进度：{"component":"ProgressTracker","props":{"steps":[{"label":"","status":"pending|active|completed"}],"currentStep":0}}
+先输出JSON，再输出说明文字。JSON不要用```包裹。
 """
 
 // MARK: - Tool Call Types
@@ -210,19 +198,20 @@ final class OpenClawService: AIService {
         }
 
         var msgs: [[String: Any]] = session.messages.map { ["role": $0.role.rawValue, "content": $0.content] }
-        msgs.insert(["role": "system", "content": interactivePrompt], at: 0)
-        
+        // Inject instruction into user message (Gateway strips system messages)
+        if var lastUser = msgs.last(where: { $0["role"] as? String == "user" }),
+           let content = lastUser["content"] as? String {
+            lastUser["content"] = interactivePrompt + "\n\n" + content
+            if let idx = msgs.lastIndex(where: { $0["role"] as? String == "user" }) {
+                msgs[idx] = lastUser
+            }
+        }
+
         var bodyDict: [String: Any] = [
             "model": config.openclawModel,
             "messages": msgs,
             "stream": true
         ]
-        
-        // Add tools
-        let tools = ToolSchemas.all
-        if !tools.isEmpty {
-            bodyDict["tools"] = tools
-        }
 
         guard let bodyData = try? JSONSerialization.data(withJSONObject: bodyDict) else {
             return AsyncThrowingStream { $0.finish(throwing: AIError.noData) }
@@ -255,12 +244,6 @@ final class HermesService: AIService, @unchecked Sendable {
             bodyDict["session_id"] = sid
         }
         
-        // Add tools
-        let tools = ToolSchemas.all
-        if !tools.isEmpty {
-            bodyDict["tools"] = tools
-        }
-
         guard let bodyData = try? JSONSerialization.data(withJSONObject: bodyDict) else {
             return AsyncThrowingStream { $0.finish(throwing: AIError.noData) }
         }

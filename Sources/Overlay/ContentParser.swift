@@ -292,21 +292,38 @@ private func parseWeatherCard(_ props: [String: AnyCodable]) -> ContentSegment? 
 }
 
 private func parseActionCard(_ props: [String: AnyCodable]) -> ContentSegment? {
-    guard let title = props["title"]?.value as? String else { return nil }
-    
-    let subtitle = props["subtitle"]?.value as? String
-    
+    guard let title = props["title"]?.value as? String
+               ?? props["prompt"]?.value as? String
+               ?? props["header"]?.value as? String
+               ?? props["name"]?.value as? String else { return nil }
+
+    let subtitle = props["subtitle"]?.value as? String ?? props["description"]?.value as? String
+
     var actions: [ActionButton] = []
-    if let actionsArray = props["actions"]?.value as? [[String: Any]] {
-        for actionDict in actionsArray {
-            if let label = actionDict["label"] as? String,
-               let action = actionDict["action"] as? String {
-                let params = actionDict["params"] as? [String: String]
-                actions.append(ActionButton(label: label, action: action, params: params))
-            }
+    // Try "actions", "options", "items", "choices", "tips", "suggestions"
+    let items = props["actions"]?.value as? [[String: Any]]
+            ?? props["options"]?.value as? [[String: Any]]
+            ?? props["items"]?.value as? [[String: Any]]
+            ?? props["choices"]?.value as? [[String: Any]]
+            ?? props["tips"]?.value as? [[String: Any]]
+            ?? props["suggestions"]?.value as? [[String: Any]]
+    if let items = items {
+        for item in items {
+            let label: String? = (item["label"] as? String)
+                    ?? (item["name"] as? String)
+                    ?? (item["title"] as? String)
+                    ?? (item["emoji"] as? String)
+            guard let label = label else { continue }
+            let action = item["action"] as? String
+                     ?? item["id"] as? String
+                     ?? item["key"] as? String
+                     ?? item["type"] as? String
+                     ?? label
+            let params = item["params"] as? [String: String]
+            actions.append(ActionButton(label: label, action: action, params: params))
         }
     }
-    
+
     return .actionCard(ActionCardData(title: title, subtitle: subtitle, actions: actions))
 }
 

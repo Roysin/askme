@@ -4,5 +4,5 @@ import Foundation
 final class MessageStore: ObservableObject, @unchecked Sendable {
     @Published var messages: [Message] = []
     static let shared = MessageStore()
-    nonisolated(unsafe) static var usePlainText = false
+    nonisolated(unsafe) static var usePlainText = true
 }

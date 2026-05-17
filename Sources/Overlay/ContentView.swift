@@ -750,6 +750,19 @@ extension MessageBubble {
         
         case .progressTracker(let data):
             ProgressTrackerView(data: data)
+
+        case .confirmDialog(let data):
+            ConfirmDialogView(data: data) { text in
+                onAction?(text)
+            }
+
+        case .datePicker(let data):
+            DatePickerView(data: data)
+
+        case .selectPicker(let data):
+            SelectPickerView(data: data) { text in
+                onAction?(text)
+            }
         }
     }
 }

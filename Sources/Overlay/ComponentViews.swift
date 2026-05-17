@@ -393,6 +393,148 @@ struct ProgressTrackerView: View {
     }
 }
 
+// MARK: - Confirm Dialog View
+
+struct ConfirmDialogView: View {
+    let data: ConfirmDialogData
+    let onAction: ((String) -> Void)?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(data.title)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 14)
+                .padding(.top, 14)
+
+            Text(data.message)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 14)
+                .padding(.top, 8)
+                .padding(.bottom, 14)
+
+            Divider().background(Color.white.opacity(0.1))
+
+            HStack(spacing: 0) {
+                Button(action: {
+                    onAction?("[取消: \(data.cancelLabel ?? "取消")]")
+                }) {
+                    Text(data.cancelLabel ?? "取消")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                }
+                .buttonStyle(.plain)
+
+                Divider().background(Color.white.opacity(0.1))
+
+                Button(action: {
+                    onAction?("[确认: \(data.confirmLabel ?? "确认")]")
+                }) {
+                    Text(data.confirmLabel ?? "确认")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(Color.accent)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color.white.opacity(0.06))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(Color.white.opacity(0.08), lineWidth: 1)
+        )
+    }
+}
+
+// MARK: - Date Picker View
+
+struct DatePickerView: View {
+    let data: DatePickerData
+    @State private var selectedDate = Date()
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(data.label)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 14)
+                .padding(.top, 12)
+
+            DatePicker("", selection: $selectedDate, displayedComponents: .date)
+                .datePickerStyle(.graphical)
+                .padding(10)
+        }
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color.white.opacity(0.06))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(Color.white.opacity(0.08), lineWidth: 1)
+        )
+    }
+}
+
+// MARK: - Select Picker View
+
+struct SelectPickerView: View {
+    let data: SelectPickerData
+    let onAction: ((String) -> Void)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(data.label)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 14)
+                .padding(.top, 12)
+                .padding(.bottom, 8)
+
+            ForEach(Array(data.options.enumerated()), id: \.offset) { index, option in
+                Button(action: { onAction?("\(option)") }) {
+                    HStack {
+                        Text(option)
+                            .font(.system(size: 13))
+                            .foregroundStyle(.primary)
+
+                        Spacer()
+
+                        if option == (data.selected ?? data.options.first ?? "") {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 11))
+                                .foregroundStyle(Color.accent)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                }
+                .buttonStyle(.plain)
+
+                if index < data.options.count - 1 {
+                    Divider()
+                        .background(Color.white.opacity(0.06))
+                        .padding(.leading, 14)
+                }
+            }
+        }
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color.white.opacity(0.06))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(Color.white.opacity(0.08), lineWidth: 1)
+        )
+    }
+}
+
 // MARK: - Preview
 
 #Preview {

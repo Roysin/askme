@@ -99,3 +99,28 @@ enum ProgressStatus: String, Codable {
     case active
     case completed
 }
+
+// MARK: - Confirm Dialog
+
+struct ConfirmDialogData: Codable, Hashable {
+    let title: String
+    let message: String
+    let confirmLabel: String?
+    let cancelLabel: String?
+}
+
+// MARK: - Date Picker
+
+struct DatePickerData: Codable, Hashable {
+    let label: String
+    let minDate: String?
+    let maxDate: String?
+}
+
+// MARK: - Select Picker
+
+struct SelectPickerData: Codable, Hashable {
+    let label: String
+    let options: [String]
+    let selected: String?
+}

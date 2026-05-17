@@ -11,6 +11,9 @@ enum ContentSegment: Hashable {
     case dataCard(DataCardData)
     case taskList(TaskListData)
     case progressTracker(ProgressTrackerData)
+    case confirmDialog(ConfirmDialogData)
+    case datePicker(DatePickerData)
+    case selectPicker(SelectPickerData)
 }
 
 /// Parse a message content string into interactive segments.
@@ -189,39 +192,57 @@ private func extractAndCleanAIComponents(from text: String) -> (String, [Content
     return (cleaned, components)
 }
 
-private func parseComponentJSON(_ jsonString: String) -> ContentSegment? {
-    guard let data = jsonString.data(using: .utf8) else {
-        NSLog("[ContentParser] FAIL: data encoding failed")
+private func parseComponentJSON(_ rawJSON: String) -> ContentSegment? {
+    // Strip ```json and ``` code block markers
+    var cleaned = rawJSON.trimmingCharacters(in: .whitespacesAndNewlines)
+    if cleaned.hasPrefix("```json") {
+        cleaned = String(cleaned.dropFirst(7))
+    } else if cleaned.hasPrefix("`````") {
+        cleaned = String(cleaned.dropFirst(3))
+    }
+    if cleaned.hasSuffix("`````") {
+        cleaned = String(cleaned.dropLast(3))
+    }
+    cleaned = cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
+
+    guard let data = cleaned.data(using: .utf8) else {
         return nil
     }
-    
-    // 先解析 component 和 props 通用结构
-    struct ComponentWrapper: Codable {
-        let component: String
+
+    // Standard: component + props
+    struct CW: Codable {
+        let component: String?
         let props: [String: AnyCodable]?
+        let data: [String: AnyCodable]?  // some models use "data" instead of "props"
     }
-    
-    guard let wrapper = try? JSONDecoder().decode(ComponentWrapper.self, from: data) else {
-        NSLog("[ContentParser] FAIL: JSONDecoder. json=%@", String(jsonString.prefix(100)))
-        return nil
+    if let w = try? JSONDecoder().decode(CW.self, from: data),
+       let name = w.component {
+        return parseComponent(name, props: w.props ?? w.data ?? [:])
     }
-    
-    NSLog("[ContentParser] OK: component=%@, props.count=%ld", wrapper.component, wrapper.props?.count ?? 0)
-    let props = wrapper.props ?? [:]
-    
-    switch wrapper.component {
-    case "WeatherCard":
-        return parseWeatherCard(props)
-    case "ActionCard":
-        return parseActionCard(props)
-    case "DataCard":
-        return parseDataCard(props)
-    case "TaskList":
-        return parseTaskList(props)
-    case "ProgressTracker":
-        return parseProgressTracker(props)
-    default:
-        return nil
+    // Fallback: type + props/data
+    struct TW: Codable {
+        let type: String?
+        let props: [String: AnyCodable]?
+        let data: [String: AnyCodable]?
+    }
+    if let w = try? JSONDecoder().decode(TW.self, from: data),
+       let name = w.type {
+        return parseComponent(name, props: w.props ?? w.data ?? [:])
+    }
+    return nil
+}
+
+private func parseComponent(_ name: String, props: [String: AnyCodable]) -> ContentSegment? {
+    switch name {
+    case "WeatherCard": return parseWeatherCard(props)
+    case "ActionCard": return parseActionCard(props)
+    case "DataCard": return parseDataCard(props)
+    case "TaskList": return parseTaskList(props)
+    case "ProgressTracker": return parseProgressTracker(props)
+    case "ConfirmDialog": return parseConfirmDialog(props)
+    case "DatePicker": return parseDatePicker(props)
+    case "SelectPicker": return parseSelectPicker(props)
+    default: return nil
     }
 }
 
@@ -312,6 +333,53 @@ private func parseProgressTracker(_ props: [String: AnyCodable]) -> ContentSegme
     let currentStep = props["currentStep"]?.value as? Int ?? 0
     
     return .progressTracker(ProgressTrackerData(steps: steps, currentStep: currentStep))
+}
+
+private func parseConfirmDialog(_ props: [String: AnyCodable]) -> ContentSegment? {
+    guard let title = props["title"]?.value as? String,
+          let message = props["message"]?.value as? String else {
+        return nil
+    }
+
+    return .confirmDialog(ConfirmDialogData(
+        title: title,
+        message: message,
+        confirmLabel: props["confirmLabel"]?.value as? String,
+        cancelLabel: props["cancelLabel"]?.value as? String
+    ))
+}
+
+private func parseDatePicker(_ props: [String: AnyCodable]) -> ContentSegment? {
+    guard let label = props["label"]?.value as? String ?? props["title"]?.value as? String else { return nil }
+
+    return .datePicker(DatePickerData(
+        label: label,
+        minDate: props["minDate"]?.value as? String,
+        maxDate: props["maxDate"]?.value as? String
+    ))
+}
+
+private func parseSelectPicker(_ props: [String: AnyCodable]) -> ContentSegment? {
+    guard let label = props["label"]?.value as? String ?? props["title"]?.value as? String else { return nil }
+
+    var options: [String] = []
+    if let stringOptions = props["options"]?.value as? [String] {
+        options = stringOptions
+    } else if let objectOptions = props["options"]?.value as? [[String: Any]] {
+        for opt in objectOptions {
+            if let label = opt["label"] as? String {
+                options.append(label)
+            } else if let value = opt["value"] as? String {
+                options.append(value)
+            }
+        }
+    }
+
+    return .selectPicker(SelectPickerData(
+        label: label,
+        options: options,
+        selected: props["selected"]?.value as? String
+    ))
 }
 
 // MARK: - AnyCodable Helper

@@ -31,16 +31,19 @@ enum AIError: Error, LocalizedError {
 // MARK: - Interactive Format Prompt
 
 private let interactivePrompt = """
-【硬性规定】你的回复必须以JSON组件开头，格式：{"component":"组件名","props":{字段}}。禁止输出markdown。
+【硬性规定】回复第一行必须是JSON：{"component":"组件名","props":{字段}}。禁止markdown，禁止```json。
 
-规则（违反以下规则将导致系统错误）：
-1. 【天气】→ 回复必须以 {"component":"WeatherCard","props":{"location":"城市","temperature":"温度","condition":"天气","humidity":"湿度","wind":"风力","suggestion":"建议"}} 开头
-2. 【推荐选项】→ 回复必须以 {"component":"ActionCard","props":{"title":"标题","subtitle":"描述","actions":[{"label":"选项一","action":"opt1"},{"label":"选项二","action":"opt2"}]}} 开头
-3. 【待办/清单/任务】→ 回复必须以 {"component":"TaskList","props":{"tasks":[{"id":"1","label":"事项","checked":false}]}} 开头
-4. 【结构化数据】→ 回复必须以 {"component":"DataCard","props":{"title":"标题","items":[{"label":"字段","value":"值"}]}} 开头
-5. 【多步骤流程】→ 回复必须以 {"component":"ProgressTracker","props":{"steps":[{"label":"步骤名","status":"pending|active|completed"}],"currentStep":0}} 开头
+组件规则（违反将导致系统错误）：
+1. 【天气】→ WeatherCard(必填:location,temperature,condition)
+2. 【推荐选项】→ ActionCard(必填:title,actions[{label,action}])
+3. 【待办/清单】→ TaskList(必填:tasks[{id,label,checked}])
+4. 【结构化数据】→ DataCard(必填:title,items[{label,value}])
+5. 【多步骤流程】→ ProgressTracker(必填:steps[{label,status}],currentStep)
+6. 【确认对话框】→ ConfirmDialog(必填:title,message)
+7. 【日期选择】→ DatePicker(必填:label)
+8. 【下拉选择】→ SelectPicker(必填:label,options)
 
-先输出JSON，再输出说明文字。JSON不要用```包裹。
+先输出JSON，再输出说明。不要用```包裹，不要用type字段，必须用component字段。
 """
 
 // MARK: - Tool Call Types

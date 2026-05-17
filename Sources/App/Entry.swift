@@ -105,7 +105,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
     private func makeContentView() -> ContentView {
         var cv = ContentView()
         cv.onPinChange = { [weak self] pinned in
-            self?.isPinned = pinned
+            guard let self else { return }
+            isPinned = pinned
+            if isWindowMode, let win = normalWindow {
+                win.level = pinned ? .floating : .normal
+            }
         }
         cv.onResetPosition = { [weak self] in
             self?.resetPanelPosition()
@@ -180,8 +184,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
 
         let width: CGFloat = min(520, screen.width / 3)
         let height: CGFloat = min(600, screen.height - 40)
-        let x = screen.minX
-        let y = screen.minY + (screen.height - height) / 2
+        let x = screen.midX - width / 2
+        let y = screen.midY - height / 2
 
         let win = NSWindow(
             contentRect: NSRect(x: x, y: y, width: width, height: height),
@@ -232,14 +236,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
     }
 
     private func resetPanelPosition() {
-        guard let panel = overlayPanel else { return }
-        isProgrammaticMove = true
-        panel.recenter()
-        isProgrammaticMove = false
-        var config = storage.loadConfig()
-        config.panelX = nil
-        config.panelY = nil
-        storage.saveConfig(config)
+        if isWindowMode, let win = normalWindow, let screen = win.screen ?? NSScreen.main {
+            let visible = screen.visibleFrame
+            let width: CGFloat = min(520, visible.width / 3)
+            let height: CGFloat = min(600, visible.height - 40)
+            let x = visible.midX - width / 2
+            let y = visible.midY - height / 2
+            win.setFrame(NSRect(x: x, y: y, width: width, height: height), display: true, animate: true)
+        } else if let panel = overlayPanel {
+            isProgrammaticMove = true
+            panel.recenter()
+            isProgrammaticMove = false
+            var config = storage.loadConfig()
+            config.panelX = nil
+            config.panelY = nil
+            storage.saveConfig(config)
+        }
     }
 
     // MARK: - Overlay Lifecycle

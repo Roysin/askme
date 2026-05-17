@@ -113,8 +113,8 @@ struct ContentView: View {
 
             // Window mode toggle
             Button(action: { onToggleMode?() }) {
-                Image(systemName: "rectangle.lefthalf.filled")
-                    .font(.system(size: 11))
+                Image(systemName: "macwindow")
+                    .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .frame(width: 26, height: 22)
             }
@@ -133,8 +133,8 @@ struct ContentView: View {
 
             // Reset position
             Button(action: { onResetPosition?() }) {
-                Image(systemName: "arrow.up.left.and.arrow.down.right")
-                    .font(.system(size: 10))
+                Image(systemName: "dot.circle.and.cursorarrow")
+                    .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .frame(width: 26, height: 22)
             }
@@ -153,8 +153,8 @@ struct ContentView: View {
 
             // New session
             Button(action: saveAndReset) {
-                Image(systemName: "arrow.triangle.2.circlepath")
-                    .font(.system(size: 11))
+                Image(systemName: "plus.message")
+                    .font(.system(size: 10))
                     .foregroundStyle(.secondary)
                     .frame(width: 26, height: 22)
             }

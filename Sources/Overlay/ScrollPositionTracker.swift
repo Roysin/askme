@@ -27,13 +27,13 @@ struct ScrollPositionTracker: NSViewRepresentable {
         scrollLog.debug("updateNSView: trigger=\(self.scrollTrigger) lastTrigger=\(context.coordinator.lastTrigger)")
         context.coordinator.lastTrigger = scrollTrigger
         // Fire on next tick — layout is already complete (no withAnimation)
-        DispatchQueue.main.async {
+        DispatchQueue.main.async {	
             context.coordinator.scrollToBottom()
         }
     }
 
     final class Coordinator: NSObject, @unchecked Sendable {
-        @Binding private var isAtBottom: Bool
+        @Binding private var isAtBottom: Bool	
         private weak var scrollView: NSScrollView?
         var lastTrigger = 0
 

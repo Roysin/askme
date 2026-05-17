@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
 
     private var isWindowMode = false
     private var normalWindow: NSWindow?
+    private var overlayHostingView: NSHostingView<ContentView>?
 
     private let storage = SessionStorage()
 
@@ -40,6 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
         self.overlayContentView = overlayCV
 
         let hostingView = NSHostingView(rootView: overlayCV)
+        self.overlayHostingView = hostingView
         hostingView.wantsLayer = true
         hostingView.layer?.backgroundColor = NSColor.clear.cgColor
         hostingView.layer?.cornerRadius = 14
@@ -165,9 +167,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
     }
 
     private func createNormalWindow() -> NSWindow {
-        // Carry over messages from overlay
-        let existingMessages = overlayContentView?.messages ?? []
-        var cv = ContentView(messages: existingMessages)
+        // Load messages saved by overlay before toggle
+        let loadedMessages = ContentView.pendingMessages
+        print("[askme] pending messages: \(loadedMessages.count)")
+        var cv = ContentView(messages: loadedMessages)
         cv.onPinChange = { [weak self] (pinned: Bool) in
             guard let self else { return }
             self.isPinned = pinned

@@ -18,6 +18,9 @@ private extension Color {
 // MARK: - Content View
 
 struct ContentView: View {
+    /// Messages captured for window mode transfer
+    static var pendingMessages: [Message] = []
+
     @State private var provider: Provider = .openclaw
     @State private var input: String = ""
     @State var messages: [Message] = []
@@ -44,6 +47,7 @@ struct ContentView: View {
         let cfg = SessionStorage().loadConfig()
         _config = State(initialValue: cfg)
         if !messages.isEmpty {
+            print("[askme] ContentView init with \(messages.count) messages")
             _messages = State(initialValue: messages)
         }
     }
@@ -404,6 +408,7 @@ struct ContentView: View {
         messages.append(Message(role: .user, content: text))
         input = ""
         messages.append(Message(role: .assistant, content: "", isLoading: true))
+        Self.pendingMessages = messages
 
         // AppKit scroll — fires on next tick via ScrollPositionTracker
         appKitScrollTrigger += 1
@@ -437,6 +442,7 @@ struct ContentView: View {
                 if let idx = messages.lastIndex(where: { $0.isLoading }) {
                     messages[idx].content = errMsg
                     messages[idx].isLoading = false
+                    Self.pendingMessages = messages
                 }
                 isLoading = false
             }
@@ -447,6 +453,7 @@ struct ContentView: View {
     private func handleInteractiveAction(_ text: String) {
         messages.append(Message(role: .user, content: text))
         messages.append(Message(role: .assistant, content: "", isLoading: true))
+        Self.pendingMessages = messages
         isLoading = true
         appKitScrollTrigger += 1
 
@@ -476,6 +483,7 @@ struct ContentView: View {
                 if let idx = messages.lastIndex(where: { $0.isLoading }) {
                     messages[idx].content = errMsg
                     messages[idx].isLoading = false
+                    Self.pendingMessages = messages
                 }
                 isLoading = false
             }
@@ -486,6 +494,7 @@ struct ContentView: View {
         if let idx = messages.lastIndex(where: { $0.isLoading }) {
             messages[idx].content = content
             messages[idx].isLoading = false
+            Self.pendingMessages = messages
             scrollLog.debug("finalize: idx=\(idx) contentLen=\(content.count) isAtBottom=\(self.isAtBottom)")
         }
         isLoading = false

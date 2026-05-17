@@ -46,6 +46,18 @@ private func parseSSE(_ data: Data, yield: @Sendable (String) -> Void) -> Bool {
     return isDone
 }
 
+// MARK: - Interactive Content Prompt
+
+private let interactivePrompt = """
+You can use interactive formats in your responses:
+
+- Checkboxes: `[x] task` for completed items, `[ ] task` for pending items. Display checkbox lists when presenting options or todo items.
+- Quick buttons: `[label]` at the end of a response. Use for suggested follow-ups like `[详细解释]` `[代码示例]` `[简化]`.
+- URLs: Plain URLs are automatically clickable.
+
+Users can tap checkboxes to toggle them, and quick buttons to send the label as a message.
+"""
+
 // MARK: - OpenClaw Service
 
 final class OpenClawService: AIService {
@@ -60,10 +72,11 @@ final class OpenClawService: AIService {
             return AsyncThrowingStream { $0.finish(throwing: AIError.invalidURL) }
         }
 
-        let messages = session.messages.map { ["role": $0.role.rawValue, "content": $0.content] }
+        var msgs = session.messages.map { ["role": $0.role.rawValue, "content": $0.content] }
+        msgs.insert(["role": "system", "content": interactivePrompt], at: 0)
         let bodyDict: [String: Any] = [
             "model": config.openclawModel,
-            "messages": messages,
+            "messages": msgs,
             "stream": true
         ]
 
@@ -92,7 +105,8 @@ final class HermesService: AIService, @unchecked Sendable {
             return AsyncThrowingStream { $0.finish(throwing: AIError.invalidURL) }
         }
 
-        let msgs = session.messages.map { ["role": $0.role.rawValue, "content": $0.content] }
+        var msgs = session.messages.map { ["role": $0.role.rawValue, "content": $0.content] }
+        msgs.insert(["role": "system", "content": interactivePrompt], at: 0)
         var bodyDict: [String: Any] = ["messages": msgs, "stream": true]
         if let sid = sessionIDToUse {
             bodyDict["session_id"] = sid

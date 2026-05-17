@@ -55,6 +55,10 @@ struct ContentView: View {
         }
         .background(Color.clear)
         .environment(\.colorScheme, .dark)
+        .environment(\.openURL, OpenURLAction { url in
+            NSWorkspace.shared.open(url)
+            return .handled
+        })
         .clipShape(RoundedRectangle(cornerRadius: 14))
         .overlay(
             RoundedRectangle(cornerRadius: 14)
@@ -269,7 +273,7 @@ struct ContentView: View {
                             emptyState
                         } else {
                             ForEach(messages) { msg in
-                                MessageBubble(message: msg, provider: provider)
+                                MessageBubble(message: msg, provider: provider, onAction: handleInteractiveAction)
                                     .id(msg.id)
                                     .transition(.asymmetric(
                                         insertion: .move(edge: .bottom).combined(with: .opacity),
@@ -436,6 +440,45 @@ struct ContentView: View {
         }
     }
 
+    /// Called when user taps a checkbox or quick button
+    private func handleInteractiveAction(_ text: String) {
+        messages.append(Message(role: .user, content: text))
+        messages.append(Message(role: .assistant, content: "", isLoading: true))
+        isLoading = true
+        appKitScrollTrigger += 1
+
+        let service: AIService
+        if provider == .hermes {
+            let h = HermesService(config: config, resumeSessionID: hermesSessionID)
+            service = h
+        } else {
+            service = OpenClawService(config: config)
+        }
+
+        Task { [self, service] in
+            do {
+                var content = ""
+                for try await chunk in service.sendMessageStreaming(session: currentSession) {
+                    content += chunk
+                    if let idx = messages.lastIndex(where: { $0.isLoading }) {
+                        messages[idx].content = content
+                    }
+                }
+                finalizeMessage(content: content)
+                if let hermes = service as? HermesService, let sid = hermes.lastSessionID {
+                    hermesSessionID = sid
+                }
+            } catch {
+                let errMsg = "**错误**: \(error.localizedDescription)"
+                if let idx = messages.lastIndex(where: { $0.isLoading }) {
+                    messages[idx].content = errMsg
+                    messages[idx].isLoading = false
+                }
+                isLoading = false
+            }
+        }
+    }
+
     private func finalizeMessage(content: String) {
         if let idx = messages.lastIndex(where: { $0.isLoading }) {
             messages[idx].content = content
@@ -477,11 +520,59 @@ struct ContentView: View {
     }
 }
 
+// MARK: - Interactive Views
+
+struct CheckboxRow: View {
+    let checked: Bool
+    let label: String
+    let onTap: (String) -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: checked ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: 13))
+                .foregroundStyle(checked ? Color.accent : .secondary)
+                .onTapGesture {
+                    let prefix = checked ? "[ ]" : "[x]"
+                    onTap("\(prefix) \(label)")
+                }
+            Text(label)
+                .font(.system(size: 13))
+                .foregroundStyle(.primary)
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+struct QuickButtonRow: View {
+    let labels: [String]
+    let onTap: (String) -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(labels, id: \.self) { label in
+                Button(label) { onTap(label) }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 12))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 5)
+                    .background(Color.accent.opacity(0.15))
+                    .foregroundStyle(Color.accent)
+                    .clipShape(Capsule())
+                    .overlay(Capsule().stroke(Color.accent.opacity(0.3), lineWidth: 1))
+            }
+        }
+        .padding(.top, 4)
+    }
+}
+
 // MARK: - Message Bubble
 
 struct MessageBubble: View {
     let message: Message
     let provider: Provider
+    let onAction: ((String) -> Void)?
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -511,10 +602,24 @@ struct MessageBubble: View {
                     TypingIndicator()
                         .frame(height: 20)
                 } else {
-                    Markdown(message.content)
-                        .markdownTheme(darkTheme)
-                        .textSelection(.enabled)
-                        .background(Color.clear)
+                    let segments = parseInteractiveContent(message.content)
+                    ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
+                        switch segment {
+                        case .markdown(let md):
+                            Markdown(md)
+                                .markdownTheme(darkTheme)
+                                .textSelection(.enabled)
+                                .background(Color.clear)
+                        case .checkbox(let checked, let label):
+                            CheckboxRow(checked: checked, label: label) { text in
+                                onAction?(text)
+                            }
+                        case .quickButtons(let labels):
+                            QuickButtonRow(labels: labels) { label in
+                                onAction?(label)
+                            }
+                        }
+                    }
                 }
             }
             .padding(.horizontal, 4)

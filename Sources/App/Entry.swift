@@ -104,8 +104,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
 
     // MARK: - Content View Factory
 
-    private func makeContentView() -> ContentView {
-        var cv = ContentView()
+    private func makeContentView(messages: [Message] = []) -> ContentView {
+        var cv = ContentView(messages: messages)
         cv.onPinChange = { [weak self] pinned in
             guard let self else { return }
             isPinned = pinned
@@ -167,10 +167,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
     }
 
     private func createNormalWindow() -> NSWindow {
-        // Load messages saved by overlay before toggle
-        let loadedMessages = ContentView.pendingMessages
-        print("[askme] pending messages: \(loadedMessages.count)")
-        var cv = ContentView(messages: loadedMessages)
+        // Both modes share MessageStore.shared — messages auto-transfer
+        var cv = ContentView()
         cv.onPinChange = { [weak self] (pinned: Bool) in
             guard let self else { return }
             self.isPinned = pinned

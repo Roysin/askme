@@ -18,12 +18,10 @@ private extension Color {
 // MARK: - Content View
 
 struct ContentView: View {
-    /// Messages captured for window mode transfer
-    static var pendingMessages: [Message] = []
+    @ObservedObject var store = MessageStore.shared
 
     @State private var provider: Provider = .openclaw
     @State private var input: String = ""
-    @State var messages: [Message] = []
     @State private var isLoading = false
     @State private var hermesSessionID: String?
     @State private var config: AIConfig
@@ -48,7 +46,7 @@ struct ContentView: View {
         _config = State(initialValue: cfg)
         if !messages.isEmpty {
             print("[askme] ContentView init with \(messages.count) messages")
-            _messages = State(initialValue: messages)
+            store.messages = messages
         }
     }
 
@@ -170,8 +168,8 @@ struct ContentView: View {
                     .frame(width: 26, height: 22)
             }
             .buttonStyle(.plain)
-            .disabled(messages.isEmpty)
-            .opacity(messages.isEmpty ? 0.3 : 1)
+            .disabled(store.messages.isEmpty)
+            .opacity(store.messages.isEmpty ? 0.3 : 1)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
@@ -276,10 +274,10 @@ struct ContentView: View {
             ZStack(alignment: .bottomTrailing) {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 10) {
-                        if messages.isEmpty {
+                        if store.messages.isEmpty {
                             emptyState
                         } else {
-                            ForEach(messages) { msg in
+                            ForEach(store.messages) { msg in
                                 MessageBubble(message: msg, provider: provider, onAction: handleInteractiveAction)
                                     .id(msg.id)
                                     .transition(.asymmetric(
@@ -316,8 +314,8 @@ struct ContentView: View {
                 }
             }
             // Streaming — keep scrolled to bottom if user is already at bottom
-            .onChange(of: messages.last?.content.count ?? 0) { old, new in
-                guard isAtBottom, let lastMsg = messages.last else {
+            .onChange(of: store.messages.last?.content.count ?? 0) { old, new in
+                guard isAtBottom, let lastMsg = store.messages.last else {
                     if !(isAtBottom) {
                         scrollLog.debug("onChange SKIP (not at bottom): old=\(old) new=\(new) isAtBottom=\(self.isAtBottom)")
                     }
@@ -403,18 +401,17 @@ struct ContentView: View {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isLoading else { return }
 
-        scrollLog.debug("send BEGIN: msgCount=\(self.messages.count) trigger=\(self.appKitScrollTrigger) isAtBottom=\(self.isAtBottom)")
+        scrollLog.debug("send BEGIN: msgCount=\(self.store.messages.count) trigger=\(self.appKitScrollTrigger) isAtBottom=\(self.isAtBottom)")
 
-        messages.append(Message(role: .user, content: text))
+        store.messages.append(Message(role: .user, content: text))
         input = ""
-        messages.append(Message(role: .assistant, content: "", isLoading: true))
-        Self.pendingMessages = messages
+        store.messages.append(Message(role: .assistant, content: "", isLoading: true))
 
         // AppKit scroll — fires on next tick via ScrollPositionTracker
         appKitScrollTrigger += 1
         isLoading = true
 
-        scrollLog.debug("send AFTER: msgCount=\(self.messages.count) trigger=\(self.appKitScrollTrigger) isLoading=\(self.isLoading)")
+        scrollLog.debug("send AFTER: msgCount=\(self.store.messages.count) trigger=\(self.appKitScrollTrigger) isLoading=\(self.isLoading)")
 
         let service: AIService
         if provider == .hermes {
@@ -429,8 +426,8 @@ struct ContentView: View {
                 var content = ""
                 for try await chunk in service.sendMessageStreaming(session: currentSession) {
                     content += chunk
-                    if let idx = messages.lastIndex(where: { $0.isLoading }) {
-                        messages[idx].content = content
+                    if let idx = store.messages.lastIndex(where: { $0.isLoading }) {
+                        store.messages[idx].content = content
                     }
                 }
                 finalizeMessage(content: content)
@@ -439,10 +436,9 @@ struct ContentView: View {
                 }
             } catch {
                 let errMsg = "**错误**: \(error.localizedDescription)"
-                if let idx = messages.lastIndex(where: { $0.isLoading }) {
-                    messages[idx].content = errMsg
-                    messages[idx].isLoading = false
-                    Self.pendingMessages = messages
+                if let idx = store.messages.lastIndex(where: { $0.isLoading }) {
+                    store.messages[idx].content = errMsg
+                    store.messages[idx].isLoading = false
                 }
                 isLoading = false
             }
@@ -451,9 +447,8 @@ struct ContentView: View {
 
     /// Called when user taps a checkbox or quick button
     private func handleInteractiveAction(_ text: String) {
-        messages.append(Message(role: .user, content: text))
-        messages.append(Message(role: .assistant, content: "", isLoading: true))
-        Self.pendingMessages = messages
+        store.messages.append(Message(role: .user, content: text))
+        store.messages.append(Message(role: .assistant, content: "", isLoading: true))
         isLoading = true
         appKitScrollTrigger += 1
 
@@ -470,8 +465,8 @@ struct ContentView: View {
                 var content = ""
                 for try await chunk in service.sendMessageStreaming(session: currentSession) {
                     content += chunk
-                    if let idx = messages.lastIndex(where: { $0.isLoading }) {
-                        messages[idx].content = content
+                    if let idx = store.messages.lastIndex(where: { $0.isLoading }) {
+                        store.messages[idx].content = content
                     }
                 }
                 finalizeMessage(content: content)
@@ -480,10 +475,9 @@ struct ContentView: View {
                 }
             } catch {
                 let errMsg = "**错误**: \(error.localizedDescription)"
-                if let idx = messages.lastIndex(where: { $0.isLoading }) {
-                    messages[idx].content = errMsg
-                    messages[idx].isLoading = false
-                    Self.pendingMessages = messages
+                if let idx = store.messages.lastIndex(where: { $0.isLoading }) {
+                    store.messages[idx].content = errMsg
+                    store.messages[idx].isLoading = false
                 }
                 isLoading = false
             }
@@ -491,17 +485,16 @@ struct ContentView: View {
     }
 
     private func finalizeMessage(content: String) {
-        if let idx = messages.lastIndex(where: { $0.isLoading }) {
-            messages[idx].content = content
-            messages[idx].isLoading = false
-            Self.pendingMessages = messages
+        if let idx = store.messages.lastIndex(where: { $0.isLoading }) {
+            store.messages[idx].content = content
+            store.messages[idx].isLoading = false
             scrollLog.debug("finalize: idx=\(idx) contentLen=\(content.count) isAtBottom=\(self.isAtBottom)")
         }
         isLoading = false
     }
 
     private var currentSession: Session {
-        Session(provider: provider, messages: messages.filter { !$0.isLoading }, hermesSessionID: hermesSessionID)
+        Session(provider: provider, messages: store.messages.filter { !$0.isLoading }, hermesSessionID: hermesSessionID)
     }
 
     // MARK: - History
@@ -515,18 +508,18 @@ struct ContentView: View {
     // MARK: - Session
 
     func closeAndSave() {
-        guard !messages.isEmpty else { return }
+        guard !store.messages.isEmpty else { return }
         storage.saveSessionToMD(currentSession)
     }
 
     func saveAndReset() {
         closeAndSave()
-        messages = []
+        store.messages = []
         hermesSessionID = nil
     }
 
     func resetAndFocus() {
-        messages = []
+        store.messages = []
         hermesSessionID = nil
         isInputFocused = true
     }

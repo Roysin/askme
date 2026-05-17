@@ -49,13 +49,20 @@ private func parseSSE(_ data: Data, yield: @Sendable (String) -> Void) -> Bool {
 // MARK: - Interactive Content Prompt
 
 private let interactivePrompt = """
-You can use interactive formats in your responses:
+IMPORTANT: You can output interactive elements in your responses. Users can tap them.
 
-- Checkboxes: `[x] task` for completed items, `[ ] task` for pending items. Display checkbox lists when presenting options or todo items.
-- Quick buttons: `[label]` at the end of a response. Use for suggested follow-ups like `[详细解释]` `[代码示例]` `[简化]`.
-- URLs: Plain URLs are automatically clickable.
+1. CHECKBOXES — Use when listing options or todo items:
+[ ] 选项一：描述
+[ ] 选项二：描述
+[ ] 选项三：描述
+Then end with "选一个" and add quick buttons below.
 
-Users can tap checkboxes to toggle them, and quick buttons to send the label as a message.
+2. QUICK BUTTONS — Use for follow-up suggestions at the END of your response. Put each button on its own line:
+[选一] [选二] [选三]
+
+3. URLs like https://example.com are automatically clickable.
+
+WHEN TO USE: Whenever you present choices, todo lists, or suggestions.
 """
 
 // MARK: - OpenClaw Service

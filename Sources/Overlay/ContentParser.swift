@@ -234,15 +234,34 @@ private func parseComponentJSON(_ rawJSON: String) -> ContentSegment? {
 
 /// Find the first array-of-dictionaries field in props (scans ALL keys).
 private func findArrayOfObjects(in props: [String: AnyCodable]) -> [[String: Any]]? {
-    // Priority: prefer "actions", "items", "options" but accept anything
-    let preferred = ["actions", "items", "options", "tasks", "choices", "tips", "suggestions", "entries", "list"]
-    for key in preferred {
-        if let arr = props[key]?.value as? [[String: Any]] { return arr }
+    let preferred = ["actions", "items", "options", "tasks", "choices", "tips", "suggestions", "entries", "list", "data"]
+    // Helper: try to extract [[String:Any]] from Any value (handles AnyCodable nesting)
+    func extractDicts(_ value: Any) -> [[String: Any]]? {
+        if let arr = value as? [[String: Any]] { return arr }
+        if let arr = value as? [Any] {
+            let dicts = arr.compactMap { $0 as? [String: Any] }
+            if !dicts.isEmpty { return dicts }
+        }
+        // Handle [String:AnyCodable] wrapping
+        if let arr = value as? [[String: AnyCodable]] {
+            return arr.map { $0.mapValues { $0.value } }
+        }
+        if let arr = value as? [Any] {
+            let converted = arr.compactMap { elem -> [String: Any]? in
+                if let d = elem as? [String: Any] { return d }
+                if let d = elem as? [String: AnyCodable] { return d.mapValues { $0.value } }
+                return nil
+            }
+            if !converted.isEmpty { return converted }
+        }
+        return nil
     }
-    // Scan remaining keys for any array of objects
-    for (key, prop) in props {
-        if preferred.contains(key) { continue }
-        if let arr = prop.value as? [[String: Any]], !arr.isEmpty { return arr }
+
+    for key in preferred {
+        if let val = props[key]?.value, let arr = extractDicts(val), !arr.isEmpty { return arr }
+    }
+    for (key, prop) in props where !preferred.contains(key) {
+        if let arr = extractDicts(prop.value), !arr.isEmpty { return arr }
     }
     return nil
 }

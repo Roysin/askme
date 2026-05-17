@@ -192,6 +192,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
                 styleMask: [.titled, .closable, .miniaturizable, .resizable],
                 backing: .buffered, defer: false
             )
+            w.collectionBehavior = [.fullScreenPrimary, .fullScreenAuxiliary]
             w.contentView = NSHostingView(rootView: cv)
             w.appearance = NSAppearance(named: .darkAqua)
             return w
@@ -209,6 +210,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
         )
         win.title = "askme"
         win.isReleasedWhenClosed = false
+        win.collectionBehavior = [.fullScreenPrimary, .fullScreenAuxiliary]
         win.delegate = self
         win.contentView = NSHostingView(rootView: cv)
         win.appearance = NSAppearance(named: .darkAqua)

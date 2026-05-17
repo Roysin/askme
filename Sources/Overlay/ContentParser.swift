@@ -232,6 +232,29 @@ private func parseComponentJSON(_ rawJSON: String) -> ContentSegment? {
     return nil
 }
 
+/// Find the first array-of-dictionaries field in props (scans ALL keys).
+private func findArrayOfObjects(in props: [String: AnyCodable]) -> [[String: Any]]? {
+    // Priority: prefer "actions", "items", "options" but accept anything
+    let preferred = ["actions", "items", "options", "tasks", "choices", "tips", "suggestions", "entries", "list"]
+    for key in preferred {
+        if let arr = props[key]?.value as? [[String: Any]] { return arr }
+    }
+    // Scan remaining keys for any array of objects
+    for (key, prop) in props {
+        if preferred.contains(key) { continue }
+        if let arr = prop.value as? [[String: Any]], !arr.isEmpty { return arr }
+    }
+    return nil
+}
+
+/// Find a string field from props trying multiple key names.
+private func findString(in props: [String: AnyCodable], keys: [String]) -> String? {
+    for key in keys {
+        if let v = props[key]?.value as? String { return v }
+    }
+    return nil
+}
+
 private func parseComponent(_ name: String, props: [String: AnyCodable]) -> ContentSegment? {
     switch name {
     case "WeatherCard": return parseWeatherCard(props)
@@ -292,21 +315,13 @@ private func parseWeatherCard(_ props: [String: AnyCodable]) -> ContentSegment? 
 }
 
 private func parseActionCard(_ props: [String: AnyCodable]) -> ContentSegment? {
-    guard let title = props["title"]?.value as? String
-               ?? props["prompt"]?.value as? String
-               ?? props["header"]?.value as? String
-               ?? props["name"]?.value as? String else { return nil }
+    guard let title = findString(in: props, keys: ["title", "prompt", "header", "name", "subject", "topic"]) else { return nil }
 
-    let subtitle = props["subtitle"]?.value as? String ?? props["description"]?.value as? String
+    let subtitle = findString(in: props, keys: ["subtitle", "description", "desc", "summary", "detail"])
 
     var actions: [ActionButton] = []
-    // Try "actions", "options", "items", "choices", "tips", "suggestions"
-    let items = props["actions"]?.value as? [[String: Any]]
-            ?? props["options"]?.value as? [[String: Any]]
-            ?? props["items"]?.value as? [[String: Any]]
-            ?? props["choices"]?.value as? [[String: Any]]
-            ?? props["tips"]?.value as? [[String: Any]]
-            ?? props["suggestions"]?.value as? [[String: Any]]
+    // Generic: scan ALL props for the first array-of-objects field
+    let items = findArrayOfObjects(in: props)
     if let items = items {
         for item in items {
             let label: String? = (item["label"] as? String)
@@ -328,26 +343,25 @@ private func parseActionCard(_ props: [String: AnyCodable]) -> ContentSegment? {
 }
 
 private func parseDataCard(_ props: [String: AnyCodable]) -> ContentSegment? {
-    guard let title = props["title"]?.value as? String else { return nil }
-    
+    guard let title = findString(in: props, keys: ["title", "subject", "name", "header"]) else { return nil }
+
     var items: [DataCardItem] = []
-    if let itemsArray = props["items"]?.value as? [[String: Any]] {
+    if let itemsArray = findArrayOfObjects(in: props) {
         for itemDict in itemsArray {
-            if let label = itemDict["label"] as? String,
-               let value = itemDict["value"] as? String {
-                items.append(DataCardItem(label: label, value: value))
-            }
+            let label = (itemDict["label"] as? String) ?? (itemDict["name"] as? String) ?? (itemDict["key"] as? String) ?? ""
+            let value = (itemDict["value"] as? String) ?? (itemDict["val"] as? String) ?? (itemDict["data"] as? String) ?? ""
+            if !label.isEmpty { items.append(DataCardItem(label: label, value: value)) }
         }
     }
-    
+
     return .dataCard(DataCardData(title: title, items: items))
 }
 
 private func parseTaskList(_ props: [String: AnyCodable]) -> ContentSegment? {
-    let title = props["title"]?.value as? String
-    
+    let title = findString(in: props, keys: ["title", "subject", "header", "name"])
+
     var tasks: [TaskItem] = []
-    if let tasksArray = props["tasks"]?.value as? [[String: Any]] {
+    if let tasksArray = findArrayOfObjects(in: props) {
         for taskDict in tasksArray {
             if let id = taskDict["id"] as? String,
                let label = taskDict["label"] as? String {

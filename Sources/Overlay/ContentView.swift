@@ -11,7 +11,8 @@ private let scrollLog = Logger(subsystem: "com.baolisongshu.askme", category: "s
 // MARK: - Design Tokens
 
 private extension Color {
-    static let amber = Color(red: 1.0, green: 0.624, blue: 0.039)
+    /// Sapphire blue accent
+    static let accent = Color(red: 0.486, green: 0.227, blue: 0.929) // #7C3AED
 }
 
 // MARK: - Content View
@@ -79,7 +80,7 @@ struct ContentView: View {
                             .padding(.vertical, 4)
                             .background(
                                 provider == p
-                                    ? Color.amber.opacity(0.85)
+                                    ? Color.accent.opacity(0.85)
                                     : Color.clear
                             )
                             .clipShape(Capsule())
@@ -97,7 +98,7 @@ struct ContentView: View {
             Button(action: { isPinned.toggle() }) {
                 Image(systemName: isPinned ? "pin.fill" : "pin")
                     .font(.system(size: 11))
-                    .foregroundStyle(isPinned ? Color.amber : .secondary)
+                    .foregroundStyle(isPinned ? Color.accent : .secondary)
                     .frame(width: 26, height: 22)
                     .rotationEffect(.degrees(isPinned ? 0 : 45))
                     .animation(.easeInOut(duration: 0.2), value: isPinned)
@@ -205,7 +206,7 @@ struct ContentView: View {
                 .font(.system(size: 12, weight: .semibold))
                 .padding(.horizontal, 16)
                 .padding(.vertical, 6)
-                .background(Color.amber)
+                .background(Color.accent)
                 .foregroundStyle(.white)
                 .clipShape(Capsule())
                 .buttonStyle(.plain)
@@ -278,7 +279,7 @@ struct ContentView: View {
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundColor(.white)
                             .frame(width: 32, height: 32)
-                            .background(Color.amber.opacity(0.85))
+                            .background(Color.accent.opacity(0.85))
                             .clipShape(Circle())
                             .shadow(color: .black.opacity(0.3), radius: 6, y: 2)
                     }
@@ -307,7 +308,7 @@ struct ContentView: View {
             Spacer()
             Image(systemName: "sparkle.magnifyingglass")
                 .font(.system(size: 26, weight: .light))
-                .foregroundStyle(Color.amber.opacity(0.5))
+                .foregroundStyle(Color.accent.opacity(0.5))
             Text("有什么想问的？")
                 .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(.white.opacity(0.85))
@@ -335,7 +336,7 @@ struct ContentView: View {
                         .background(
                             input.trimmingCharacters(in: .whitespaces).isEmpty
                                 ? Color.clear
-                                : Color.amber
+                                : Color.accent
                         )
                         .clipShape(Circle())
                 }
@@ -358,7 +359,7 @@ struct ContentView: View {
                 .fill(Color.white.opacity(0.04))
                 .overlay(
                     RoundedRectangle(cornerRadius: 10)
-                        .stroke(isInputFocused ? Color.amber.opacity(0.25) : Color.white.opacity(0.06), lineWidth: 1)
+                        .stroke(isInputFocused ? Color.accent.opacity(0.25) : Color.white.opacity(0.06), lineWidth: 1)
                 )
         )
         .padding(.horizontal, 10)
@@ -473,7 +474,7 @@ struct MessageBubble: View {
                 Spacer(minLength: 48)
             } else {
                 Circle()
-                    .fill(Color.amber.opacity(0.7))
+                    .fill(Color.accent.opacity(0.7))
                     .frame(width: 6, height: 6)
                     .padding(.top, 6)
             }
@@ -483,7 +484,7 @@ struct MessageBubble: View {
                     if message.role == .user {
                         Text("你")
                             .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(Color.amber.opacity(0.8))
+                            .foregroundStyle(Color.accent.opacity(0.8))
                     } else {
                         Text(provider.displayName)
                             .font(.system(size: 10, weight: .medium))
@@ -524,7 +525,7 @@ struct TypingIndicator: View {
         HStack(spacing: 4) {
             ForEach(0..<3) { i in
                 Circle()
-                    .fill(Color.amber.opacity(0.5))
+                    .fill(Color.accent.opacity(0.5))
                     .frame(width: 5, height: 5)
                     .scaleEffect(phase == i ? 1.0 : 0.5)
                     .animation(

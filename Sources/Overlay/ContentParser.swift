@@ -247,22 +247,47 @@ private func parseComponent(_ name: String, props: [String: AnyCodable]) -> Cont
 }
 
 private func parseWeatherCard(_ props: [String: AnyCodable]) -> ContentSegment? {
-    guard let location = props["location"]?.value as? String,
-          let temperature = props["temperature"]?.value as? String,
-          let condition = props["condition"]?.value as? String else {
+    // Try multiple field name variants + nested dicts (e.g. current.temp, today.high)
+    func str(_ keys: String...) -> String? {
+        for k in keys {
+            if let v = props[k]?.value as? String { return v }
+            // Try inside child dicts
+            for (_, prop) in props {
+                if let dict = prop.value as? [String: Any], let v = dict[k] as? String { return v }
+            }
+        }
+        return nil
+    }
+    func int(_ keys: String...) -> String? {
+        for k in keys {
+            if let v = props[k]?.value as? Int { return "\(v)°C" }
+            if let v = props[k]?.value as? Double { return "\(Int(v))°C" }
+            // Try inside child dicts
+            for (_, prop) in props {
+                if let dict = prop.value as? [String: Any] {
+                    if let v = dict[k] as? Int { return "\(v)°C" }
+                    if let v = dict[k] as? Double { return "\(Int(v))°C" }
+                }
+            }
+        }
         return nil
     }
 
+    guard let condition = str("condition", "weather", "sky") else { return nil }
+    let location = str("location", "city", "name", "place") ?? ""
+    let temperature = str("temperature", "temp", "tempRange")
+        ?? int("temp", "high", "max", "maxTemp")
+        ?? (str("high", "maxTemp").map { "\($0)" } ?? "")
+
     let weatherData = WeatherData(
         location: location,
-        date: props["date"]?.value as? String ?? "今天",
+        date: str("date", "day", "time") ?? "今天",
         temperature: temperature,
         condition: condition,
-        humidity: props["humidity"]?.value as? String,
-        wind: props["wind"]?.value as? String,
-        suggestion: props["suggestion"]?.value as? String
-    )
-    
+        humidity: str("humidity", "humidityStr"),
+        wind: str("wind", "windStr", "windSpeed"),
+        suggestion: str("suggestion", "tips", "advice", "note"))
+
     return .weatherCard(weatherData)
 }
 

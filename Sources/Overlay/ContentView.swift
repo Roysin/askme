@@ -28,7 +28,7 @@ struct ContentView: View {
     @State private var showConfig = false
     @State private var isAtBottom = true
     @State private var appKitScrollTrigger = 0
-    @State private var markdownOnly = false
+    @State private var markdownOnly = true
     @FocusState private var isInputFocused: Bool
 
     var onPinChange: ((Bool) -> Void)?
@@ -136,13 +136,13 @@ struct ContentView: View {
                 markdownOnly.toggle()
                 MessageStore.usePlainText = markdownOnly
             }) {
-                Image(systemName: markdownOnly ? "text.alignleft" : "abc")
+                Image(systemName: markdownOnly ? "abc" : "rectangle.3.group.fill")
                     .font(.system(size: 11))
-                    .foregroundStyle(markdownOnly ? Color.accent : .secondary)
+                    .foregroundStyle(markdownOnly ? .secondary : Color.accent)
                     .frame(width: 26, height: 22)
             }
             .buttonStyle(.plain)
-            .help(markdownOnly ? "纯文本模式" : "切换到纯文本模式")
+            .help(markdownOnly ? "启用交互组件" : "交互组件已启用")
 
             // Settings
             Button(action: { showConfig.toggle() }) {

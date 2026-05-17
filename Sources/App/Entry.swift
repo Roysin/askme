@@ -290,7 +290,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         isPanelVisible = true
-        overlayContentView?.resetAndFocus()
+        // Only reset if no existing messages (first launch vs window restore)
+        if MessageStore.shared.messages.isEmpty {
+            overlayContentView?.resetAndFocus()
+        }
     }
 
     @MainActor

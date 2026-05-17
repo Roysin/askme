@@ -165,8 +165,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
     }
 
     private func createNormalWindow() -> NSWindow {
-        var cv = makeContentView()
-        // In window mode, Esc switches back to overlay
+        // Carry over messages from overlay
+        let existingMessages = overlayContentView?.messages ?? []
+        var cv = ContentView(messages: existingMessages)
+        cv.onPinChange = { [weak self] (pinned: Bool) in
+            guard let self else { return }
+            self.isPinned = pinned
+            if isWindowMode, let win = normalWindow {
+                win.level = pinned ? .floating : .normal
+            }
+        }
+        cv.onResetPosition = { [weak self] in
+            self?.resetPanelPosition()
+        }
+        cv.onToggleMode = { [weak self] in
+            Task { @MainActor in self?.toggleMode() }
+        }
         cv.onEscPressed = { [weak self] in
             Task { @MainActor in self?.toggleMode() }
         }

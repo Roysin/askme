@@ -37,12 +37,17 @@ func parseInteractiveContent(_ text: String) -> [ContentSegment] {
             continue
         }
 
-        // Quick button: line is only [label] (no spaces inside brackets, short)
-        if trimmed.hasPrefix("[") && trimmed.hasSuffix("]")
-            && !trimmed.dropFirst().dropLast().contains("]")
-            && trimmed.count < 30 && trimmed.count > 2
-        {
-            pendingButtons.append(trimmed)
+        // Quick button(s): line like [详细] [精简] [例子]
+        // Split by space and check every component is [word]
+        let components = trimmed.split(separator: " ").map(String.init)
+        let allAreButtons = !components.isEmpty && components.allSatisfy { comp in
+            comp.hasPrefix("[") && comp.hasSuffix("]")
+                && comp.count > 2 && comp.count < 30
+                && !comp.dropFirst().dropLast().contains("[")
+                && !comp.dropFirst().dropLast().contains("]")
+        }
+        if allAreButtons {
+            pendingButtons.append(contentsOf: components)
             continue
         }
 

@@ -20,7 +20,7 @@ private extension Color {
 struct ContentView: View {
     @State private var provider: Provider = .openclaw
     @State private var input: String = ""
-    @State private var messages: [Message] = []
+    @State var messages: [Message] = []
     @State private var isLoading = false
     @State private var hermesSessionID: String?
     @State private var config: AIConfig
@@ -40,9 +40,12 @@ struct ContentView: View {
 
     private let storage = SessionStorage()
 
-    init() {
+    init(messages: [Message] = []) {
         let cfg = SessionStorage().loadConfig()
         _config = State(initialValue: cfg)
+        if !messages.isEmpty {
+            _messages = State(initialValue: messages)
+        }
     }
 
     var body: some View {

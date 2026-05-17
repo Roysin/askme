@@ -204,7 +204,8 @@ final class OpenClawService: AIService {
         // Inject instruction into user message (Gateway strips system messages)
         if var lastUser = msgs.last(where: { $0["role"] as? String == "user" }),
            let content = lastUser["content"] as? String {
-            lastUser["content"] = interactivePrompt + "\n\n" + content
+            let prefix = MessageStore.usePlainText ? "请用纯文字回复，不要输出JSON组件。" : interactivePrompt
+            lastUser["content"] = prefix + "\n\n" + content
             if let idx = msgs.lastIndex(where: { $0["role"] as? String == "user" }) {
                 msgs[idx] = lastUser
             }

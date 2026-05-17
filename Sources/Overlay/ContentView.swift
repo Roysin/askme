@@ -132,7 +132,10 @@ struct ContentView: View {
             .help("切换到窗口模式")
 
             // Markdown-only mode toggle
-            Button(action: { markdownOnly.toggle() }) {
+            Button(action: {
+                markdownOnly.toggle()
+                MessageStore.usePlainText = markdownOnly
+            }) {
                 Image(systemName: markdownOnly ? "text.alignleft" : "abc")
                     .font(.system(size: 11))
                     .foregroundStyle(markdownOnly ? Color.accent : .secondary)

@@ -160,6 +160,16 @@ struct ContentView: View {
             .buttonStyle(.plain)
             .help("历史记录")
 
+            // Test Components (debug)
+            Button(action: insertTestComponents) {
+                Image(systemName: "square.stack.3d.up")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 26, height: 22)
+            }
+            .buttonStyle(.plain)
+            .help("测试组件")
+
             // New session
             Button(action: saveAndReset) {
                 Image(systemName: "plus.message")
@@ -525,6 +535,49 @@ struct ContentView: View {
         hermesSessionID = nil
         isInputFocused = true
     }
+
+    // MARK: - Test Components
+
+    private func insertTestComponents() {
+        let testMessages: [(String, String)] = [
+            // WeatherCard
+            (
+                "assistant",
+                "这是天气卡片测试：\n\n明天苏州多云转晴，气温18-26°C，适宜出行。\n{\"component\": \"WeatherCard\", \"props\": {\"location\": \"苏州\", \"date\": \"明天\", \"temperature\": \"18-26°C\", \"condition\": \"多云转晴\", \"humidity\": \"65%\", \"wind\": \"东南风3级\", \"suggestion\": \"适宜出行，记得带伞\"}}"
+            ),
+            // ActionCard
+            (
+                "assistant",
+                "这是操作卡片测试：\n\n请选择操作：\n{\"component\": \"ActionCard\", \"props\": {\"title\": \"苏州 → 上海\", \"subtitle\": \"G1234 | 08:00-09:30 | 二等座 ¥54.5\", \"actions\": [{\"label\": \"预订\", \"action\": \"book\", \"params\": {\"train_no\": \"G1234\"}}, {\"label\": \"查看详情\", \"action\": \"detail\", \"params\": null}]}}"
+            ),
+            // DataCard
+            (
+                "assistant",
+                "这是数据卡片测试：\n\n{\"component\": \"DataCard\", \"props\": {\"title\": \"个人信息\", \"items\": [{\"label\": \"姓名\", \"value\": \"张三\"}, {\"label\": \"手机\", \"value\": \"138****8888\"}, {\"label\": \"邮箱\", \"value\": \"zhangsan@xxx.com\"}]}}"
+            ),
+            // TaskList
+            (
+                "assistant",
+                "这是任务列表测试：\n\n{\"component\": \"TaskList\", \"props\": {\"title\": \"待办事项\", \"tasks\": [{\"id\": \"1\", \"label\": \"完成报告\", \"checked\": true}, {\"id\": \"2\", \"label\": \"发送邮件\", \"checked\": false}, {\"id\": \"3\", \"label\": \"预约会议\", \"checked\": false}]}}"
+            ),
+            // ProgressTracker
+            (
+                "assistant",
+                "这是进度追踪测试：\n\n{\"component\": \"ProgressTracker\", \"props\": {\"steps\": [{\"label\": \"选择日期\", \"status\": \"completed\"}, {\"label\": \"选择车次\", \"status\": \"active\"}, {\"label\": \"确认订单\", \"status\": \"pending\"}, {\"label\": \"支付\", \"status\": \"pending\"}], \"currentStep\": 1}}"
+            ),
+            // QuickReplies
+            (
+                "assistant",
+                "这是快捷回复测试：\n\n请选择：\n[详细] [精简] [例子]"
+            ),
+        ]
+
+        for (role, content) in testMessages {
+            let msgRole: Message.Role = role == "user" ? .user : .assistant
+            store.messages.append(Message(role: msgRole, content: content))
+        }
+        appKitScrollTrigger += 1
+    }
 }
 
 // MARK: - Interactive Views
@@ -611,21 +664,7 @@ struct MessageBubble: View {
                 } else {
                     let segments = parseInteractiveContent(message.content)
                     ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
-                        switch segment {
-                        case .markdown(let md):
-                            Markdown(md)
-                                .markdownTheme(darkTheme)
-                                .textSelection(.enabled)
-                                .background(Color.clear)
-                        case .checkbox(let checked, let label):
-                            CheckboxRow(checked: checked, label: label) { text in
-                                onAction?(text)
-                            }
-                        case .quickButtons(let labels):
-                            QuickButtonRow(labels: labels) { label in
-                                onAction?(label)
-                            }
-                        }
+                        renderSegment(segment)
                     }
                 }
             }
@@ -664,5 +703,53 @@ struct TypingIndicator: View {
             }
         }
         .onAppear { phase = 2 }
+    }
+}
+
+// MARK: - Segment Renderer
+
+extension MessageBubble {
+    @ViewBuilder
+    func renderSegment(_ segment: ContentSegment) -> some View {
+        switch segment {
+        case .markdown(let md):
+            Markdown(md)
+                .markdownTheme(darkTheme)
+                .textSelection(.enabled)
+                .background(Color.clear)
+        
+        case .checkbox(let checked, let label):
+            CheckboxRow(checked: checked, label: label) { text in
+                onAction?(text)
+            }
+        
+        case .quickButtons(let labels):
+            QuickButtonRow(labels: labels) { label in
+                onAction?(label)
+            }
+        
+        case .weatherCard(let data):
+            WeatherCardView(data: data) { text in
+                onAction?(text)
+            }
+        
+        case .actionCard(let data):
+            ActionCardView(data: data) { text in
+                onAction?(text)
+            }
+        
+        case .dataCard(let data):
+            DataCardView(data: data)
+        
+        case .taskList(let data):
+            TaskListView(data: data) { id, checked in
+                let prefix = checked ? "[x]" : "[ ]"
+                let taskLabel = data.tasks.first { $0.id == id }?.label ?? ""
+                onAction?("\(prefix) \(taskLabel)")
+            }
+        
+        case .progressTracker(let data):
+            ProgressTrackerView(data: data)
+        }
     }
 }

@@ -14,6 +14,7 @@ enum AIError: Error, LocalizedError {
     case noData
     case cancelled
     case networkError(Error)
+    case toolCallsCancelled
 
     var errorDescription: String? {
         switch self {
@@ -22,6 +23,7 @@ enum AIError: Error, LocalizedError {
         case .noData: return "未收到数据"
         case .cancelled: return "请求已取消"
         case .networkError(let e): return "网络错误: \(e.localizedDescription)"
+        case .toolCallsCancelled: return "工具调用已取消"
         }
     }
 }
@@ -29,39 +31,168 @@ enum AIError: Error, LocalizedError {
 // MARK: - Interactive Format Prompt
 
 private let interactivePrompt = """
-你用 Markdown 回复时可以使用以下格式，用户可以直接点击交互：
+你可以输出 JSON 组件来替代纯文字。输出 JSON 时用户可以看到精美的卡片界面。
 
-- 复选框：每行以 `- [ ]` 或 `- [x]` 开头
-  例：
-  - [ ] 选项一
-  - [x] 选项二（已完成）
+关键规则：
 
-- 快捷按钮：回复末尾用 `[按钮文字]` 单独成行
-  例：
-  我推荐方案一
-  [方案一] [方案二] [方案三]
+1. 【推荐选项、多个选择】→ 必须输出 ActionCard，每个选项用一个 action 按钮
+2. 【天气】→ 必须输出 WeatherCard
+3. 【清单/待办】→ 必须输出 TaskList
+4. 【键值对数据】→ 必须输出 DataCard
+5. 【多步骤流程】→ 必须输出 ProgressTracker
+6. 【纯说明、解释、分析】→ 用 Markdown
 
-注意事项：请直接在回复中使用上述格式，不要输出 JSON 或代码块。
+JSON 格式要求：
+- 单独一行，不要用 ``` 包裹
+- 数据要真实
+- JSON 行后不要加多余文字
+
+模板：
+推荐选项：{"component":"ActionCard","props":{"title":"推荐","subtitle":"请选择","actions":[{"label":"选项一","action":"opt1"},{"label":"选项二","action":"opt2"}]}}
+天气：{"component":"WeatherCard","props":{"location":"","temperature":"","condition":"","humidity":"","wind":"","suggestion":""}}
+清单：{"component":"TaskList","props":{"tasks":[{"id":"1","label":"","checked":false}]}}
+数据：{"component":"DataCard","props":{"title":"","items":[{"label":"","value":""}]}}
+进度：{"component":"ProgressTracker","props":{"steps":[{"label":"","status":"pending|active|completed"}],"currentStep":0}}
 """
+
+// MARK: - Tool Call Types
+
+/// Single tool call from API response
+struct ToolCallChunk {
+    let index: Int
+    var id: String
+    var name: String
+    var arguments: String
+}
+
+/// Complete tool call info
+struct ToolCall {
+    let id: String
+    let name: String
+    let arguments: String
+    
+    /// Parse arguments JSON into component JSON
+    func toComponentJSON() -> String? {
+        guard let argsData = arguments.data(using: .utf8),
+              let args = try? JSONSerialization.jsonObject(with: argsData) as? [String: Any],
+              let componentName = toolNameToComponent(name)
+        else { return nil }
+        
+        var props = args
+        props["component"] = componentName
+        return jsonString(from: props)
+    }
+    
+    /// Map tool name to component name
+    private func toolNameToComponent(_ toolName: String) -> String? {
+        let map: [String: String] = [
+            "render_weather_card": "WeatherCard",
+            "render_action_card": "ActionCard",
+            "render_quick_replies": "QuickReplies",
+            "render_confirm_dialog": "ConfirmDialog",
+            "render_task_list": "TaskList",
+            "render_progress_tracker": "ProgressTracker",
+            "render_data_card": "DataCard",
+            "render_date_picker": "DatePicker",
+            "render_select_picker": "SelectPicker",
+        ]
+        return map[toolName]
+    }
+    
+    private func jsonString(from dict: [String: Any]) -> String? {
+        guard let data = try? JSONSerialization.data(withJSONObject: dict, options: []),
+              let str = String(data: data, encoding: .utf8)
+        else { return nil }
+        return str
+    }
+}
 
 // MARK: - SSE Parser
 
-private func parseSSE(_ data: Data, yield: @Sendable (String) -> Void) -> Bool {
-    guard let event = String(data: data, encoding: .utf8) else { return false }
-    var isDone = false
+private struct SSEResult {
+    var textContent: String = ""
+    var toolCalls: [Int: ToolCallChunk] = [:]
+    var finishReason: String?
+    
+    var hasToolCalls: Bool { !toolCalls.isEmpty }
+    var isDone: Bool = false
+}
+
+private func parseSSEChunk(_ data: Data, state: inout SSEResult) -> String? {
+    guard let event = String(data: data, encoding: .utf8) else { return nil }
+    
     for line in event.split(separator: "\n") {
         let s = String(line)
         guard s.hasPrefix("data: ") else { continue }
         let payload = String(s.dropFirst(6)).trimmingCharacters(in: .whitespaces)
-        if payload == "[DONE]" { isDone = true; continue }
+        
+        if payload == "[DONE]" {
+            state.isDone = true
+            continue
+        }
+        
         guard let json = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any],
               let choices = json["choices"] as? [[String: Any]],
-              let delta = choices.first?["delta"] as? [String: Any],
-              let content = delta["content"] as? String
+              let choice = choices.first
         else { continue }
-        yield(content)
+        
+        // Check finish reason
+        if let finish = choice["finish_reason"] as? String, !finish.isEmpty, finish != "null" {
+            state.finishReason = finish
+        }
+        
+        guard let delta = choice["delta"] as? [String: Any] else { continue }
+        
+        // Regular content
+        if let content = delta["content"] as? String, !content.isEmpty {
+            state.textContent += content
+            return content
+        }
+        
+        // Tool calls
+        if let toolCalls = delta["tool_calls"] as? [[String: Any]] {
+            for tc in toolCalls {
+                guard let index = tc["index"] as? Int else { continue }
+                
+                var chunk = state.toolCalls[index] ?? ToolCallChunk(index: index, id: "", name: "", arguments: "")
+                
+                if let id = tc["id"] as? String, !id.isEmpty {
+                    chunk.id = id
+                }
+                if let function = tc["function"] as? [String: Any] {
+                    if let name = function["name"] as? String, !name.isEmpty {
+                        chunk.name = name
+                    }
+                    if let args = function["arguments"] as? String, !args.isEmpty {
+                        chunk.arguments += args
+                    }
+                }
+                
+                state.toolCalls[index] = chunk
+            }
+        }
     }
-    return isDone
+    
+    return nil
+}
+
+// MARK: - Tool Call Result Builder
+
+private func buildComponentJSON(from toolCalls: [Int: ToolCallChunk]) -> String? {
+    guard !toolCalls.isEmpty else { return nil }
+    
+    var components: [String] = []
+    
+    for (_, tc) in toolCalls.sorted(by: { $0.key < $1.key }) {
+        let toolCall = ToolCall(id: tc.id, name: tc.name, arguments: tc.arguments)
+        if let json = toolCall.toComponentJSON() {
+            components.append(json)
+        }
+    }
+    
+    if components.isEmpty { return nil }
+    
+    return components.joined(separator: "\n")
 }
 
 // MARK: - OpenClaw Service
@@ -78,19 +209,26 @@ final class OpenClawService: AIService {
             return AsyncThrowingStream { $0.finish(throwing: AIError.invalidURL) }
         }
 
-        var msgs = session.messages.map { ["role": $0.role.rawValue, "content": $0.content] }
+        var msgs: [[String: Any]] = session.messages.map { ["role": $0.role.rawValue, "content": $0.content] }
         msgs.insert(["role": "system", "content": interactivePrompt], at: 0)
-        let bodyDict: [String: Any] = [
+        
+        var bodyDict: [String: Any] = [
             "model": config.openclawModel,
             "messages": msgs,
             "stream": true
         ]
+        
+        // Add tools
+        let tools = ToolSchemas.all
+        if !tools.isEmpty {
+            bodyDict["tools"] = tools
+        }
 
         guard let bodyData = try? JSONSerialization.data(withJSONObject: bodyDict) else {
             return AsyncThrowingStream { $0.finish(throwing: AIError.noData) }
         }
 
-        return makeStreamingRequest(url: url, bodyData: bodyData, token: config.openclawToken)
+        return makeStreamingToolRequest(url: url, bodyData: bodyData, token: config.openclawToken)
     }
 }
 
@@ -116,18 +254,24 @@ final class HermesService: AIService, @unchecked Sendable {
         if let sid = sessionIDToUse {
             bodyDict["session_id"] = sid
         }
+        
+        // Add tools
+        let tools = ToolSchemas.all
+        if !tools.isEmpty {
+            bodyDict["tools"] = tools
+        }
 
         guard let bodyData = try? JSONSerialization.data(withJSONObject: bodyDict) else {
             return AsyncThrowingStream { $0.finish(throwing: AIError.noData) }
         }
 
-        return makeStreamingRequest(url: url, bodyData: bodyData, token: config.hermesToken)
+        return makeStreamingToolRequest(url: url, bodyData: bodyData, token: config.hermesToken)
     }
 }
 
-// MARK: - Shared Streaming Request
+// MARK: - Shared Streaming Request with Tool Calls
 
-private func makeStreamingRequest(url: URL, bodyData: Data, token: String) -> AsyncThrowingStream<String, Error> {
+private func makeStreamingToolRequest(url: URL, bodyData: Data, token: String) -> AsyncThrowingStream<String, Error> {
     AsyncThrowingStream { continuation in
         let task = Task {
             var request = URLRequest(url: url)
@@ -149,16 +293,30 @@ private func makeStreamingRequest(url: URL, bodyData: Data, token: String) -> As
                 }
 
                 var buffer = Data()
+                var sseState = SSEResult()
+                var hasYieldedToolComponent = false
+
                 for try await byte in asyncBytes {
                     if Task.isCancelled { continuation.finish(throwing: AIError.cancelled); return }
                     buffer.append(byte)
                     let count = buffer.count
                     if count >= 2 && buffer[count-2] == 0x0A && buffer[count-1] == 0x0A {
-                        let done = parseSSE(buffer.dropLast(2)) { continuation.yield($0) }
+                        let chunk = parseSSEChunk(buffer.dropLast(2), state: &sseState)
                         buffer = Data()
-                        if done { break }
+                        
+                        if let text = chunk {
+                            continuation.yield(text)
+                        }
+                        
+                        if sseState.isDone { break }
                     }
                 }
+                
+                // Check for unhandled tool calls at the end of stream
+                if sseState.hasToolCalls, let componentJSON = buildComponentJSON(from: sseState.toolCalls) {
+                    continuation.yield("\n" + componentJSON)
+                }
+
                 continuation.finish()
             } catch is CancellationError {
                 continuation.finish(throwing: AIError.cancelled)

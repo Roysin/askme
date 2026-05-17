@@ -31,6 +31,8 @@ struct ContentView: View {
 
     var onPinChange: ((Bool) -> Void)?
     var onResetPosition: (() -> Void)?
+    var onToggleMode: (() -> Void)?
+    var onEscPressed: (() -> Void)?
 
     @State private var isPinned = false {
         didSet { onPinChange?(isPinned) }
@@ -58,7 +60,10 @@ struct ContentView: View {
             RoundedRectangle(cornerRadius: 14)
                 .stroke(Color.white.opacity(0.06), lineWidth: 1)
         )
-        .onExitCommand { if !isPinned { closeAndSave() } }
+        .onExitCommand {
+            if !isPinned { closeAndSave() }
+            onEscPressed?()
+        }
     }
 
     private var divider: some View {
@@ -105,6 +110,16 @@ struct ContentView: View {
             }
             .buttonStyle(.plain)
             .help(isPinned ? "已固定" : "固定面板")
+
+            // Window mode toggle
+            Button(action: { onToggleMode?() }) {
+                Image(systemName: "rectangle.lefthalf.filled")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 26, height: 22)
+            }
+            .buttonStyle(.plain)
+            .help("切换到窗口模式")
 
             // Settings
             Button(action: { showConfig.toggle() }) {

@@ -12,11 +12,14 @@ struct AskMeApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
     private var overlayPanel: OverlayPanel?
-    private var contentView: ContentView?
+    private var overlayContentView: ContentView?
     private var hotKeyManager: HotKeyManager?
     private var isPanelVisible = false
     private var isPinned = false
     private var isProgrammaticMove = false
+
+    private var isWindowMode = false
+    private var normalWindow: NSWindow?
 
     private let storage = SessionStorage()
 
@@ -31,16 +34,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
 
         NSApp.setActivationPolicy(.accessory)
 
-        var contentView = ContentView()
-        contentView.onPinChange = { [weak self] pinned in
-            self?.isPinned = pinned
-        }
-        contentView.onResetPosition = { [weak self] in
-            self?.resetPanelPosition()
-        }
-        self.contentView = contentView
+        // Setup overlay panel
+        var overlayCV = makeContentView()
+        overlayCV.onEscPressed = nil  // Esc in overlay: just save and hide
+        self.overlayContentView = overlayCV
 
-        let hostingView = NSHostingView(rootView: contentView)
+        let hostingView = NSHostingView(rootView: overlayCV)
         hostingView.wantsLayer = true
         hostingView.layer?.backgroundColor = NSColor.clear.cgColor
         hostingView.layer?.cornerRadius = 14
@@ -72,13 +71,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
             }
         }
 
-        // Handle click outside
+        // Handle click outside — only in overlay mode
         NotificationCenter.default.addObserver(
             forName: NSWindow.didResignKeyNotification,
             object: panel,
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor in
+                guard !(self?.isWindowMode ?? false) else { return }
                 self?.closePanel()
             }
         }
@@ -94,10 +94,106 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
 
         hotKeyManager = HotKeyManager(eventHandler: { [weak self] in
             Task { @MainActor in
-                self?.togglePanel()
+                self?.handleHotkey()
             }
         })
         _ = hotKeyManager?.register()
+    }
+
+    // MARK: - Content View Factory
+
+    private func makeContentView() -> ContentView {
+        var cv = ContentView()
+        cv.onPinChange = { [weak self] pinned in
+            self?.isPinned = pinned
+        }
+        cv.onResetPosition = { [weak self] in
+            self?.resetPanelPosition()
+        }
+        cv.onToggleMode = { [weak self] in
+            Task { @MainActor in self?.toggleMode() }
+        }
+        cv.onEscPressed = { [weak self] in
+            Task { @MainActor in
+                guard let self, self.isWindowMode else { return }
+                self.toggleMode()
+            }
+        }
+        return cv
+    }
+
+    // MARK: - Hotkey
+
+    @MainActor
+    private func handleHotkey() {
+        if isWindowMode {
+            if let win = normalWindow, win.isVisible {
+                win.orderOut(nil)
+                NSApp.hide(nil)
+            } else {
+                normalWindow?.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
+            }
+        } else {
+            togglePanel()
+        }
+    }
+
+    // MARK: - Mode Toggle
+
+    @MainActor
+    private func toggleMode() {
+        if isWindowMode {
+            // Switch to overlay
+            normalWindow?.close()
+            normalWindow = nil
+            isWindowMode = false
+            showOverlay()
+        } else {
+            // Switch to window
+            hideOverlay()
+            isWindowMode = true
+            let win = createNormalWindow()
+            normalWindow = win
+            win.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        }
+    }
+
+    private func createNormalWindow() -> NSWindow {
+        var cv = makeContentView()
+        // In window mode, Esc switches back to overlay
+        cv.onEscPressed = { [weak self] in
+            Task { @MainActor in self?.toggleMode() }
+        }
+
+        guard let screen = NSScreen.main?.visibleFrame else {
+            let w = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 520, height: 600),
+                styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                backing: .buffered, defer: false
+            )
+            w.contentView = NSHostingView(rootView: cv)
+            w.appearance = NSAppearance(named: .darkAqua)
+            return w
+        }
+
+        let width: CGFloat = min(520, screen.width / 3)
+        let height: CGFloat = min(600, screen.height - 40)
+        let x = screen.minX
+        let y = screen.minY + (screen.height - height) / 2
+
+        let win = NSWindow(
+            contentRect: NSRect(x: x, y: y, width: width, height: height),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered, defer: false
+        )
+        win.title = "askme"
+        win.isReleasedWhenClosed = false
+        win.delegate = self
+        win.contentView = NSHostingView(rootView: cv)
+        win.appearance = NSAppearance(named: .darkAqua)
+        return win
     }
 
     // MARK: - Panel Position
@@ -108,7 +204,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
 
         if let x = config.panelX, let y = config.panelY {
             let savedPoint = CGPoint(x: x, y: y)
-            // Clamp to visible screen
             if let screen = panel.screen ?? NSScreen.main {
                 let visible = screen.visibleFrame
                 let clamped = CGPoint(
@@ -128,7 +223,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
 
     private func savePanelPosition() {
         guard !isProgrammaticMove, let panel = overlayPanel else { return }
-        // Throttle: don't save more than once per 500ms during drag
         guard Date().timeIntervalSince(lastPositionSave) > 0.5 else { return }
         lastPositionSave = Date()
         var config = storage.loadConfig()
@@ -142,41 +236,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
         isProgrammaticMove = true
         panel.recenter()
         isProgrammaticMove = false
-        // Clear saved position
         var config = storage.loadConfig()
         config.panelX = nil
         config.panelY = nil
         storage.saveConfig(config)
     }
 
-    // MARK: - Panel Lifecycle
+    // MARK: - Overlay Lifecycle
 
     @MainActor
     private func closePanel() {
         guard !isPinned, isPanelVisible else { return }
-        isPanelVisible = false
-        contentView?.closeAndSave()
-        overlayPanel?.orderOut(nil)
-        NSApp.hide(nil)
+        hideOverlay()
     }
 
     @MainActor
     private func togglePanel() {
-        guard let panel = overlayPanel else { return }
+        if isPanelVisible { hideOverlay() }
+        else { showOverlay() }
+    }
 
-        if isPanelVisible {
-            isPanelVisible = false
-            contentView?.closeAndSave()
-            panel.orderOut(nil)
-            NSApp.hide(nil)
-        } else {
-            // Ensure panel is on screen
-            ensureOnScreen(panel)
-            panel.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
-            isPanelVisible = true
-            contentView?.resetAndFocus()
-        }
+    @MainActor
+    private func showOverlay() {
+        guard let panel = overlayPanel else { return }
+        ensureOnScreen(panel)
+        panel.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        isPanelVisible = true
+        overlayContentView?.resetAndFocus()
+    }
+
+    @MainActor
+    private func hideOverlay() {
+        guard isPanelVisible else { return }
+        isPanelVisible = false
+        overlayContentView?.closeAndSave()
+        overlayPanel?.orderOut(nil)
+        NSApp.hide(nil)
     }
 
     private func ensureOnScreen(_ panel: NSPanel) {
@@ -185,7 +281,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
         let frame = panel.frame
         var origin = frame.origin
 
-        // Clamp to visible area
         origin.x = max(visible.minX, min(origin.x, visible.maxX - frame.width))
         origin.y = max(visible.minY, min(origin.y, visible.maxY - 80))
 
@@ -199,6 +294,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
 
 extension AppDelegate: NSWindowDelegate {
     func windowDidResignKey(_ notification: Notification) {
-        // Already handled via NotificationCenter observer
+        // Already handled via NotificationCenter observer for overlay
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let win = notification.object as? NSWindow,
+              win == normalWindow else { return }
+        normalWindow = nil
+        if isWindowMode {
+            Task { @MainActor in
+                isWindowMode = false
+                showOverlay()
+            }
+        }
     }
 }

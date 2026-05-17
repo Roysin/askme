@@ -491,6 +491,8 @@ struct ContentView: View {
             scrollLog.debug("finalize: idx=\(idx) contentLen=\(content.count) isAtBottom=\(self.isAtBottom)")
         }
         isLoading = false
+        // Scroll to show final line after loading indicator disappears
+        appKitScrollTrigger += 1
     }
 
     private var currentSession: Session {

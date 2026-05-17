@@ -28,6 +28,7 @@ struct ContentView: View {
     @State private var showConfig = false
     @State private var isAtBottom = true
     @State private var appKitScrollTrigger = 0
+    @State private var markdownOnly = false
     @FocusState private var isInputFocused: Bool
 
     var onPinChange: ((Bool) -> Void)?
@@ -129,6 +130,16 @@ struct ContentView: View {
             }
             .buttonStyle(.plain)
             .help("切换到窗口模式")
+
+            // Markdown-only mode toggle
+            Button(action: { markdownOnly.toggle() }) {
+                Image(systemName: markdownOnly ? "text.alignleft" : "abc")
+                    .font(.system(size: 11))
+                    .foregroundStyle(markdownOnly ? Color.accent : .secondary)
+                    .frame(width: 26, height: 22)
+            }
+            .buttonStyle(.plain)
+            .help(markdownOnly ? "纯文本模式" : "切换到纯文本模式")
 
             // Settings
             Button(action: { showConfig.toggle() }) {
@@ -288,7 +299,7 @@ struct ContentView: View {
                             emptyState
                         } else {
                             ForEach(store.messages) { msg in
-                                MessageBubble(message: msg, provider: provider, onAction: handleInteractiveAction)
+                                MessageBubble(message: msg, provider: provider, onAction: handleInteractiveAction, markdownOnly: markdownOnly)
                                     .id(msg.id)
                                     .transition(.asymmetric(
                                         insertion: .move(edge: .bottom).combined(with: .opacity),
@@ -633,6 +644,7 @@ struct MessageBubble: View {
     let message: Message
     let provider: Provider
     let onAction: ((String) -> Void)?
+    let markdownOnly: Bool
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -662,7 +674,9 @@ struct MessageBubble: View {
                     TypingIndicator()
                         .frame(height: 20)
                 } else {
-                    let segments = parseInteractiveContent(message.content)
+                    let segments = markdownOnly
+                        ? [ContentSegment.markdown(message.content)]
+                        : parseInteractiveContent(message.content)
                     ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
                         renderSegment(segment)
                     }

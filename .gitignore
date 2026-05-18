@@ -36,3 +36,4 @@ Packages/
 # Environment
 .env
 .env.local
+hermes_*.json
